@@ -43,12 +43,14 @@ from app.modules.operations.schemas import (
     RunPostingOut,
     RunStatus,
     RunSummary,
+    StepEditIn,
     StepExecuteIn,
     StepExecuteOut,
     StepOut,
     StockItemIn,
     WorkflowIn,
     WorkflowOut,
+    WorkflowReviseIn,
     WorkflowSummary,
     WorkflowUpdateIn,
     WorkflowValidationOut,
@@ -152,9 +154,9 @@ async def publish_workflow(workflow_id: uuid.UUID, ctx: WfFull, db: TenantDB) ->
     return await wfs.publish_workflow(db, ctx, workflow_id)
 
 
-@router.post("/operations/workflows/{workflow_id}/new-version", response_model=WorkflowOut, status_code=CREATED)
-async def new_version(workflow_id: uuid.UUID, ctx: WfWrite, db: TenantDB) -> WorkflowOut:
-    return await wfs.new_version(db, ctx, workflow_id)
+@router.post("/operations/workflows/{workflow_id}/revise", response_model=WorkflowOut, status_code=CREATED)
+async def revise_workflow(workflow_id: uuid.UUID, body: WorkflowReviseIn, ctx: WfFull, db: TenantDB) -> WorkflowOut:
+    return await wfs.revise_workflow(db, ctx, workflow_id, body)
 
 
 @router.get("/operations/workflows/{workflow_id}/versions", response_model=list[WorkflowSummary])
@@ -205,6 +207,11 @@ async def cancel_run(run_id: uuid.UUID, body: ReasonIn, ctx: RunFull, db: Tenant
 @router.post("/operations/runs/{run_id}/complete", response_model=RunOut)
 async def complete_run(run_id: uuid.UUID, ctx: RunFull, db: TenantDB) -> RunOut:
     return await runs.complete_run(db, ctx, run_id)
+
+
+@router.put("/operations/runs/{run_id}/steps/{step_id}/entry", response_model=StepExecuteOut)
+async def edit_step(run_id: uuid.UUID, step_id: uuid.UUID, body: StepEditIn, ctx: RunWrite, db: TenantDB) -> StepExecuteOut:
+    return await runs.edit_step(db, ctx, run_id, step_id, body)
 
 
 @router.post("/operations/runs/{run_id}/steps/{step_id}/execute", response_model=StepExecuteOut)

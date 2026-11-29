@@ -1,148 +1,121 @@
 "use client";
 
-import { AlertTriangle, CirclePlay, Gauge, PackageCheck, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import {
-  Button, Card, EmptyState, ErrorState, GetStartedGuide, Hint, KpiCard, KpiGrid, PageHeader, Skeleton,
-} from "@/components/ui";
+  AlertTriangle, CircleCheck, Rocket, CirclePlay, ClipboardList, Package, Percent, ShieldCheck, Timer,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { Button, DataTable, EmptyState, ErrorState, PageHeader, type ColumnDef } from "@/components/ui";
+import type { Schemas } from "@/core/api/types";
 import { describeError } from "@/core/api/error-messages";
-import { formatDate } from "@/core/dates";
-import { formatQty } from "@/core/money";
+import { monthKey, monthLabel } from "@/core/dates";
+import { formatQty, sum } from "@/core/money";
 import { Can } from "@/core/permissions/Can";
 import { useOpsDashboard } from "../../api/iso";
-import { useOpsItems } from "../../api/items";
 import { useRuns } from "../../api/runs";
-import { useWorkflows } from "../../api/workflows";
 import { useOpsPath } from "../../paths";
+import { MonthYearPicker, OpsKpi, OpsPage, OpsPanel } from "../shared/OpsLayout";
 import { Progress } from "../shared/Progress";
-import { InstrumentBadge, NcrBadge, RunStatusBadge } from "../shared/status";
+import { RunStatusCell } from "../shared/RunStatusCell";
+import { ToolsExpiryPanel } from "../tools/ToolsExpiry";
 
-const KPI_ICONS = [PackageCheck, TriangleAlert, Gauge, ShieldCheck];
-const KPI_TONES = ["teal", "danger", "orange", "indigo"] as const;
+type Run = Schemas["RunSummary"];
+type RunStatus = Schemas["RunStatus"];
 
-/** /operations — design Ops-Dashboard: guide, KPIs, active runs, attention list. */
+const yieldOf = (accepted: string, rejected: string) => {
+  const a = Number(accepted), r = Number(rejected);
+  return a + r > 0 ? (a / (a + r)) * 100 : null;
+};
+
+/** /operations — runs for the chosen month, tools expiry, and a KPI rail. */
 export function OpsDashboard() {
   const p = useOpsPath();
+  const router = useRouter();
+  const [month, setMonth] = useState(monthKey(new Date()));
+  const runs = useRuns({ period_month: month, limit: 200, offset: 0 });
   const dash = useOpsDashboard();
-  const items = useOpsItems({ limit: 1, offset: 0 });
-  const workflows = useWorkflows();
-  const runs = useRuns({ limit: 5, offset: 0 });
+  const list = runs.data?.items;
+
+  const k = useMemo(() => {
+    const rs = list ?? [];
+    const by = (s: RunStatus) => rs.filter((r) => r.status === s).length;
+    const live = rs.filter((r) => r.status !== "CANCELLED");
+    const accepted = sum(live.map((r) => r.accepted_qty));
+    const rejected = sum(live.map((r) => r.rejected_qty));
+    return {
+      active: by("IN_PROGRESS"), hold: by("QC_HOLD"), completed: by("COMPLETED"), planned: by("PLANNED"),
+      accepted, rejected, yield: yieldOf(accepted, rejected), plannedQty: sum(live.map((r) => r.planned_qty)),
+    };
+  }, [list]);
+
+  const columns = useMemo<ColumnDef<Run, unknown>[]>(() => [
+    {
+      header: "Run", accessorKey: "run_title",
+      cell: ({ row }) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-semibold text-fg">{row.original.run_title}</span>
+          <span className="truncate text-xs text-fg-muted">{row.original.stock_item_name ?? "Standalone"}</span>
+        </span>
+      ),
+    },
+    { header: "Workflow", cell: ({ row }) => <span className="whitespace-nowrap">{row.original.workflow_name}</span> },
+    { header: "Current step", cell: ({ row }) => <span className="line-clamp-1">{row.original.current_step_names.join(", ") || "—"}</span> },
+    { header: "Progress", cell: ({ row }) => <Progress className="w-28" value={Number(row.original.progress_pct)} label={`${row.original.run_title} progress`} /> },
+    { header: "Planned", accessorFn: (r) => Number(r.planned_qty), cell: ({ row }) => formatQty(row.original.planned_qty), meta: { align: "right" } },
+    { header: "Accepted", accessorFn: (r) => Number(r.accepted_qty), cell: ({ row }) => formatQty(row.original.accepted_qty), meta: { align: "right" } },
+    { header: "Yield", cell: ({ row }) => (row.original.yield_pct ? `${formatQty(row.original.yield_pct, 1)}%` : "—"), meta: { align: "right" } },
+    { id: "status", header: "Status", accessorKey: "status", cell: ({ row }) => <RunStatusCell status={row.original.status} />, meta: { sticky: "right", align: "center" } },
+  ], []);
+
+  const launch = (
+    <Can permission="operations.runs_execution" level="WRITE">
+      <Button asChild variant="primary"><Link href={p("/runs/new")}><Rocket /> Create run</Link></Button>
+    </Can>
+  );
+
   const d = dash.data;
-
-  const hasItem = (items.data?.total ?? 0) > 0;
-  const hasWorkflow = (workflows.data ?? []).some((w) => w.status === "PUBLISHED");
-  const hasRun = (runs.data?.total ?? 0) > 0;
-  const hasQc = (runs.data?.items ?? []).some((r) => r.accepted_qty !== "0" || r.rejected_qty !== "0");
-  const allDone = hasItem && hasWorkflow && hasRun && hasQc;
-
+  const n = (v: number | string | undefined) => (runs.isPending ? "…" : v);
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        crumbs={[{ label: "Operations" }, { label: "Overview" }]}
-        title="Production & quality"
-        description="What’s running this month and what needs you"
-        actions={
-          <>
-            <Button asChild variant="secondary"><Link href={p("/runs")}><Smartphone /> Shop-floor view</Link></Button>
-            <Can permission="operations.runs_execution" level="WRITE">
-              <Button asChild variant="primary"><Link href={p("/runs/new")}><CirclePlay /> Launch run</Link></Button>
-            </Can>
-          </>
-        }
-      />
-      {!allDone ? (
-        <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <GetStartedGuide
-            title="Get started · takes about 5 minutes"
-            steps={[
-              { title: "Add an item", description: "The part or process you make", href: p("/items/new"), done: hasItem },
-              { title: "Build its workflow", description: "Steps and QC gates, from a template", href: p("/workflows/new"), done: hasWorkflow },
-              { title: "Launch a period run", description: "One workflow for one month", href: p("/runs/new"), done: hasRun },
-              { title: "Record QC", description: "Quick QC: just count good and rejected", href: p("/runs"), done: hasQc },
-            ]}
+    <OpsPage
+      header={<PageHeader crumbs={[{ label: "Operations" }, { label: "Overview" }]} title="Operations overview" description={`Production and quality for ${monthLabel(month)}`} />}
+      kpis={
+        <>
+          <OpsKpi label="Active runs" value={n(k.active)} icon={CirclePlay} tone="sky" hint={k.hold ? `${k.hold} on QC hold` : "Running now"} />
+          <OpsKpi label="Completed runs" value={n(k.completed)} icon={CircleCheck} tone="success" hint={`Closed in ${monthLabel(month)}`} />
+          <OpsKpi label="Planned runs" value={n(k.planned)} icon={ClipboardList} tone="indigo" hint="Not started yet" />
+          <OpsKpi label="Output accepted" value={n(formatQty(k.accepted, 2))} icon={Package} tone="teal" hint={`of ${formatQty(k.plannedQty, 2)} planned`} />
+          <OpsKpi label="First-pass yield" value={n(k.yield === null ? "—" : `${k.yield.toFixed(1)}%`)} icon={Percent} tone="violet" hint={`${formatQty(k.rejected, 2)} rejected`} />
+          <OpsKpi label="On QC hold" value={n(k.hold)} icon={Timer} tone={k.hold ? "warning" : "gray"} hint="Waiting on a QC decision" />
+          <OpsKpi label="Open NCRs" value={d ? d.open_ncrs.length : "…"} icon={AlertTriangle} tone={d?.open_ncrs.length ? "danger" : "success"} hint="Non-conformances to close" href={p("/iso-compliance?tab=ncr")} />
+          <OpsKpi label="ISO readiness" value={d ? `${formatQty(d.readiness_pct, 0)}%` : "…"} icon={ShieldCheck} tone="indigo" hint="Compliant clauses" href={p("/iso-compliance")} />
+        </>
+      }
+    >
+      <OpsPanel
+        icon={CirclePlay}
+        tone="sky"
+        title="Active runs"
+        description={runs.data ? `${runs.data.total} run${runs.data.total === 1 ? "" : "s"} in ${monthLabel(month)}` : undefined}
+        className="max-lg:min-h-[420px] lg:min-h-[240px] lg:flex-1"
+        actions={<><MonthYearPicker value={month} onChange={setMonth} />{launch}</>}
+      >
+        {runs.isError ? <ErrorState message={describeError(runs.error)} onRetry={() => void runs.refetch()} /> : (
+          <DataTable
+            scroll
+            aria-label={`Runs in ${monthLabel(month)}`}
+            columns={columns}
+            data={list}
+            loading={runs.isPending}
+            minWidth={820}
+            pageSize={200}
+            getRowId={(r) => r.id}
+            onRowClick={(r) => router.push(p(`/runs/${r.id}`))}
+            empty={<EmptyState icon={CirclePlay} tone="indigo" title={`No runs in ${monthLabel(month)}`} description="A run is one workflow executed for one month." action={launch} />}
           />
-          <Hint title="New here?">
-            A <strong>run</strong> is one workflow executed for one month. If you only count parts, use <strong>Quick QC</strong> — readings
-            fill in with the nominal value and are tagged “Auto · nominal” on reports.
-          </Hint>
-        </div>
-      ) : null}
-      {dash.isError ? (
-        <ErrorState message={describeError(dash.error)} onRetry={() => void dash.refetch()} />
-      ) : (
-        <KpiGrid>
-          {d
-            ? d.kpis.slice(0, 4).map((k, i) => (
-                <KpiCard
-                  key={k.key}
-                  title={k.label}
-                  value={/pct|yield|rate/i.test(k.key) ? `${formatQty(k.value, 1)}%` : formatQty(k.value, 2)}
-                  icon={KPI_ICONS[i % 4]!}
-                  tone={KPI_TONES[i % 4]}
-                  change={k.change_pct ? { label: `${k.change_pct.startsWith("-") ? "" : "+"}${formatQty(k.change_pct, 1)}%`, tone: k.change_pct.startsWith("-") ? "danger" : "success" } : undefined}
-                />
-              ))
-            : Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[118px] rounded-2xl" />)}
-        </KpiGrid>
-      )}
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <Card title="Active runs" description="Running this month" actions={<Button asChild size="sm" variant="ghost"><Link href={p("/runs")}>All runs</Link></Button>}>
-          {!d ? <Skeleton className="h-40" /> : d.active_runs.length === 0 ? (
-            <EmptyState icon={CirclePlay} tone="indigo" title="No active runs" description="Launch a run to start recording production." />
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {d.active_runs.map((r) => (
-                <li key={r.id}>
-                  <Link href={p(`/runs/${r.id}`)} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 no-underline hover:border-line-strong">
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[13px] font-semibold text-fg">{r.run_title}</span>
-                      <span className="truncate text-xs text-fg-muted">{r.stock_item_name ?? r.workflow_name} · {formatQty(r.planned_qty)} planned · {r.current_step_names.join(", ") || "—"}</span>
-                    </span>
-                    <Progress className="w-32" value={Number(r.progress_pct)} />
-                    <RunStatusBadge status={r.status} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card title="Needs your attention">
-          {!d ? <Skeleton className="h-40" /> : d.open_ncrs.length + d.calibration_due.length === 0 ? (
-            <EmptyState icon={ShieldCheck} tone="success" title="All clear" description="No open NCRs or calibrations due." />
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {d.calibration_due.slice(0, 4).map((i) => (
-                <li key={i.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
-                  <Gauge className="size-4 text-warning-text" aria-hidden />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-[13px] font-semibold text-fg">{i.instrument_code} · {i.name}</span>
-                    <span className="text-xs text-fg-muted">Due {formatDate(i.next_due_date)}</span>
-                  </span>
-                  <InstrumentBadge status={i.status} />
-                </li>
-              ))}
-              {d.open_ncrs.slice(0, 4).map((n) => (
-                <li key={n.id}>
-                  <Link href={p(`/iso-compliance/ncr/${n.id}`)} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 no-underline hover:border-line-strong">
-                    <AlertTriangle className="size-4 text-danger-text" aria-hidden />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[13px] font-semibold text-fg">{n.ncr_number} · {n.run_title ?? "Manual"}</span>
-                      <span className="truncate text-xs text-fg-muted">{n.defect_description}</span>
-                    </span>
-                    <NcrBadge status={n.status} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          {d ? (
-            <Link href={p("/iso-compliance")} className="flex flex-col gap-1 no-underline">
-              <span className="text-[13px] font-medium text-fg">ISO readiness</span>
-              <Progress value={Number(d.readiness_pct)} tone="bg-indigo" label="ISO readiness" />
-            </Link>
-          ) : null}
-        </Card>
-      </div>
-    </div>
+        )}
+      </OpsPanel>
+      <ToolsExpiryPanel />
+    </OpsPage>
   );
 }

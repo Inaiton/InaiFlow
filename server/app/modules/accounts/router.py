@@ -310,11 +310,12 @@ async def list_vouchers(ctx: VR, db: TenantDB, page: Paging, date_from: date | N
                         voucher_type_id: uuid.UUID | None = None, base_type: str | None = None,
                         party_ledger_id: uuid.UUID | None = None, ledger_id: uuid.UUID | None = None,
                         status: VoucherStatus | None = None, q: str | None = None,
-                        linked_period_run_id: uuid.UUID | None = None) -> Page[VoucherSummary]:  # fmt: skip
+                        linked_period_run_id: uuid.UUID | None = None,
+                        stock_item_id: uuid.UUID | None = None) -> Page[VoucherSummary]:  # fmt: skip
     return await vouchers.list_vouchers(db, ctx, page, date_from=date_from, date_to=date_to,
                                         voucher_type_id=voucher_type_id, base_type=base_type,
                                         party_ledger_id=party_ledger_id, ledger_id=ledger_id, status=status, q=q,
-                                        linked_period_run_id=linked_period_run_id)  # fmt: skip
+                                        linked_period_run_id=linked_period_run_id, stock_item_id=stock_item_id)  # fmt: skip
 
 
 @router.post("/accounts/vouchers/compute-tax", response_model=ComputeTaxOut)

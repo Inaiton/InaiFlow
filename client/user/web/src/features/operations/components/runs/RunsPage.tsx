@@ -29,7 +29,7 @@ export function RunsPage() {
   const cols = useMemo<ColumnDef<Run, unknown>[]>(() => [
     { header: "Run", accessorKey: "run_title", cell: ({ row }) => (
       <span className="flex flex-col"><span className="font-semibold text-fg">{row.original.run_title}</span>
-        <span className="text-xs text-fg-muted">{row.original.workflow_name} v{row.original.workflow_version} · {periodLabel(row.original.period_month)}</span></span>
+        <span className="text-xs text-fg-muted">{row.original.workflow_name} · {periodLabel(row.original.period_month)}</span></span>
     ) },
     { header: "Status", cell: ({ row }) => <RunStatusBadge status={row.original.status} /> },
     { header: "Now at", cell: ({ row }) => <span className="text-xs">{row.original.current_step_names.join(", ") || "—"}</span> },

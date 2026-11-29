@@ -16,6 +16,7 @@ import { useDialogGuard } from "../components/dialog-guard";
 import { useAccHref } from "../lib/api-base";
 import { humanize, inr, qty } from "../lib/format";
 import { usePayrollFile, usePayrollRun, usePayrollRunAction } from "./api";
+import { uuid } from "@/lib/uuid";
 
 type Line = Schemas["PayrollLineOut"];
 
@@ -45,7 +46,7 @@ export function PayRunDetail({ id }: { id: string }) {
   const q = usePayrollRun(id);
   const act = usePayrollRunAction(id);
   const file = usePayrollFile();
-  const [lockKey] = useState(() => crypto.randomUUID());
+  const [lockKey] = useState(() => uuid());
   const [confirm, setConfirm] = useState<"lock" | "delete" | null>(null);
   const [paid, setPaid] = useState(false);
   return (

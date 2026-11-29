@@ -31,7 +31,7 @@ from app.core.orm import (
 
 class WorkflowTemplate(Base):
     __tablename__ = "workflow_templates"
-    __table_args__ = (UniqueConstraint("org_id", "template_key", "version"),)
+    __table_args__ = (UniqueConstraint("org_id", "template_key", "version", "revision"),)
 
     id: Mapped[uuid.UUID] = pk()
     org_id: Mapped[uuid.UUID] = org_fk()
@@ -43,7 +43,8 @@ class WorkflowTemplate(Base):
     description: Mapped[str | None] = textcol()
     iso_clause_ref: Mapped[str | None] = string(100)
     version: Mapped[int] = integer(default=1)
-    status: Mapped[str] = string(20, nullable=False, default="DRAFT")  # DRAFT | PUBLISHED | ARCHIVED
+    revision: Mapped[int] = integer(default=0)  # v1r2 = version 1, revision 2 (edit of a published version)
+    status: Mapped[str] = string(20, nullable=False, default="DRAFT")  # DRAFT | PUBLISHED (the one live per item) | ARCHIVED
     is_published: Mapped[bool] = flag(False)
     published_at: Mapped[datetime | None] = ts()
     graph_definition: Mapped[Any] = jsonb(nullable=False)

@@ -36,9 +36,9 @@ export function useDeleteGodown() {
   });
 }
 
-export function useStockGroups() {
+export function useStockGroups(enabled = true) {
   const { api, key } = useAcc();
-  return useQuery({ queryKey: key("stock-groups"), queryFn: () => unwrap(api.GET("/api/v1/accounts/stock-groups")), staleTime: 60_000 });
+  return useQuery({ queryKey: key("stock-groups"), queryFn: () => unwrap(api.GET("/api/v1/accounts/stock-groups")), staleTime: 60_000, enabled });
 }
 
 export function useSaveStockGroup() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { idempotencyHeader, unwrap } from "@/core/api/client";
 import type { Schemas } from "@/core/api/types";
 import { useOrg } from "@/core/org/OrgProvider";
@@ -65,10 +65,12 @@ export function useSaveWorkflow(id: string) {
 
 export function useDeleteWorkflow() {
   const { api } = useOrg();
-  const inv = useOpsInvalidate();
+  const qc = useQueryClient();
+  const key = useOpsKey();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/api/v1/operations/workflows/{workflow_id}", { params: { path: { workflow_id: id } } })),
-    onSuccess: () => inv(),
+    // Refresh everything except the deleted workflow itself (refetching it would 404 while the editor unmounts).
+    onSuccess: (_, id) => void qc.invalidateQueries({ queryKey: key(), predicate: (q) => !q.queryKey.includes(id) }),
     meta: { successMessage: "Workflow deleted" },
   });
 }
@@ -86,16 +88,18 @@ export function usePublishWorkflow(id: string) {
   return useMutation({
     mutationFn: () => unwrap(api.POST("/api/v1/operations/workflows/{workflow_id}/publish", { params: { ...H, path: { workflow_id: id } } })),
     onSuccess: () => inv(),
-    meta: { successMessage: "Workflow published" },
+    meta: { successMessage: "Published — now live" },
   });
 }
 
-export function useNewWorkflowVersion(id: string) {
+/** Edit of a published version: saved as the next revision (v1r1, v1r2, ...) and live at once. */
+export function useReviseWorkflow(id: string) {
   const { api } = useOrg();
   const inv = useOpsInvalidate();
   return useMutation({
-    mutationFn: () => unwrap(api.POST("/api/v1/operations/workflows/{workflow_id}/new-version", { params: { ...H, path: { workflow_id: id } } })),
+    mutationFn: (body: Schemas["WorkflowReviseIn"]) =>
+      unwrap(api.POST("/api/v1/operations/workflows/{workflow_id}/revise", { params: { ...H, path: { workflow_id: id } }, body })),
     onSuccess: () => inv(),
-    meta: { successMessage: "New draft version created" },
+    meta: { successMessage: "Revision saved and live" },
   });
 }

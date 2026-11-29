@@ -17,6 +17,7 @@ import { useDocsPath } from "../../paths";
 import { FolderPickerDialog } from "../explorer/FolderPickerDialog";
 import { CameraCapture } from "./CameraCapture";
 import { PageEditor, type ScanPageItem } from "./PageEditor";
+import { uuid } from "@/lib/uuid";
 
 /** /documents/scan — camera scanner: capture pages → tidy → one PDF filed in the right folder (design Doc-Scan). */
 export function ScanPage() {
@@ -41,7 +42,7 @@ export function ScanPage() {
   const addCapture = async (blob: Blob) => {
     try {
       const image = await loadImage(blob);
-      const id = crypto.randomUUID();
+      const id = uuid();
       setPages((p) => [...p, { id, image, edit: DEFAULT_EDIT }]);
       setCurrent(id);
       toast.success("Page added", { duration: 1200 });

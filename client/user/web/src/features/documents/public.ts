@@ -7,3 +7,4 @@ export { useDocuments, useUploadDocument, useCreateDocument, type DocumentSummar
 export { useTemplates, REPORT_DOC } from "./api/templates";
 export { saveBlob, ALLOWED_MIME, titleFromFile } from "./lib/transfer";
 export { useDocsPath } from "./paths";
+export { AddDocumentDialog, type DocumentLinks } from "./components/shared/AddDocumentDialog";

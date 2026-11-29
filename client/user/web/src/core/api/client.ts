@@ -3,6 +3,7 @@ import { readAccessToken } from "@/core/auth/token";
 import { sessionStore, type MeOut } from "@/core/auth/session-store";
 import { ApiError, toApiError } from "./errors";
 import type { ApiPaths, OrgPaths } from "./types";
+import { uuid } from "@/lib/uuid";
 
 export const API_PREFIX = "/api/v1";
 const REFRESH_URL = `${API_PREFIX}/auth/refresh`;
@@ -113,6 +114,6 @@ export async function unwrap<T>(call: Promise<ApiResult<T>>): Promise<T> {
 }
 
 /** Header object for idempotent POST/PUT — generate once per user submission and reuse on retry. */
-export function idempotencyHeader(key: string = crypto.randomUUID()): { "Idempotency-Key": string } {
+export function idempotencyHeader(key: string = uuid()): { "Idempotency-Key": string } {
   return { "Idempotency-Key": key };
 }

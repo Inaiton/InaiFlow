@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CopyPlus, History, Rocket, ShieldCheck } from "lucide-react";
+import { CheckCircle2, History, Pencil, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { Badge, Button, ConfirmDialog, ErrorState, Hint, PageHeader, Skeleton } 
 import { describeError } from "@/core/api/error-messages";
 import { useCan } from "@/core/permissions/Can";
 import { useShortcut, useShortcutScope } from "@/core/shortcuts/registry";
-import { useNewWorkflowVersion, usePublishWorkflow, useSaveWorkflow, useValidateWorkflow, useWorkflow } from "../../api/workflows";
+import { useDeleteWorkflow, usePublishWorkflow, useReviseWorkflow, useSaveWorkflow, useValidateWorkflow, useWorkflow, useWorkflowVersions } from "../../api/workflows";
 import { issuesByNode, validateGraph, type ValidationIssue } from "../../lib/graph";
 import { useOpsPath } from "../../paths";
 import { EdgePanel, NodePanel } from "./NodePanel";
@@ -35,7 +35,8 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
   const canWrite = useCan("operations.workflows", "WRITE");
   const canPublish = useCan("operations.workflows", "FULL");
   const published = wf.status !== "DRAFT";
-  const readOnly = published || !canWrite;
+  // Drafts autosave in place; a published version is edited locally and saved as its next revision (v1r1, v1r2…).
+  const readOnly = published ? !canPublish : !canWrite;
   const store = useMemo(() => createCanvasStore(wf.graph_definition, readOnly), [wf.graph_definition, readOnly]);
   const graph = useFlowchartCanvasStore(store, (s) => s.graph);
   const selected = useFlowchartCanvasStore(store, (s) => s.selected);
@@ -43,7 +44,12 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
   const save = useSaveWorkflow(wf.id);
   const validate = useValidateWorkflow(wf.id);
   const publish = usePublishWorkflow(wf.id);
-  const newVersion = useNewWorkflowVersion(wf.id);
+  const revise = useReviseWorkflow(wf.id);
+  const remove = useDeleteWorkflow();
+  const versions = useWorkflowVersions(wf.id, published);
+  const nextRev = 1 + Math.max(0, ...(versions.data ?? []).filter((v) => v.version === wf.version).map((v) => v.revision));
+  const nextLabel = `v${wf.version}r${nextRev}`;
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [serverIssues, setServerIssues] = useState<{ errors: ValidationIssue[]; warnings: ValidationIssue[] } | null>(null);
   const [confirmPublish, setConfirmPublish] = useState(false);
@@ -52,7 +58,7 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
 
   const flush = useCallback(async () => {
     const s = store.get();
-    if (s.readOnly || s.revision === savedRev.current) return true;
+    if (s.readOnly || published || s.revision === savedRev.current) return true;
     setSaveState("saving");
     try {
       await save.mutateAsync({ graph_definition: s.graph });
@@ -63,14 +69,14 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
       setSaveState("error");
       return false;
     }
-  }, [save, store]);
+  }, [save, store, published]);
 
   useEffect(() => {
-    if (readOnly || revision === savedRev.current) return;
+    if (readOnly || published || revision === savedRev.current) return;
     setServerIssues(null);
     const t = setTimeout(() => void flush(), 1200);
     return () => clearTimeout(t);
-  }, [revision, readOnly, flush]);
+  }, [revision, readOnly, published, flush]);
 
   useShortcutScope("workflow-studio");
   useShortcut("ctrl+s", () => void flush(), { scope: "workflow-studio", description: "Save draft", allowInInputs: true });
@@ -82,7 +88,13 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
   const selNode = selected?.kind === "node" ? graph.nodes.find((n) => n.id === selected.id) : undefined;
   const selEdge = selected?.kind === "edge" ? graph.edges.find((e) => e.id === selected.id) : undefined;
 
+  const dirty = published && revision > 0; // published versions never autosave, so any canvas change is an unsaved edit
   const runValidate = async () => {
+    if (published) {
+      const r = validateGraph(store.get().graph);
+      setServerIssues(r);
+      return { valid: r.errors.length === 0, ...r };
+    }
     if (!(await flush())) return null;
     const r = await validate.mutateAsync();
     setServerIssues({ errors: r.errors, warnings: r.warnings });
@@ -93,24 +105,33 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
     if (r?.valid) await publish.mutateAsync();
     setConfirmPublish(false);
   };
-  const createVersion = async () => {
-    const out = await newVersion.mutateAsync();
+  const saveRevision = async () => {
+    const r = await runValidate();
+    if (!r?.valid) return;
+    const out = await revise.mutateAsync({ graph_definition: store.get().graph });
     router.push(p(`/workflows/${out.id}`));
   };
+  const deleteDraft = async () => {
+    await remove.mutateAsync(wf.id);
+    router.push(wf.stock_item_id ? p(`/items/${wf.stock_item_id}`) : p("/items"));
+  };
 
+  const live = wf.status === "PUBLISHED";
+  const statusText = published ? (live ? "Live" : "Superseded") : "Draft";
   const status = saveState === "saving" ? "Saving…" : saveState === "saved" ? "All changes saved" : saveState === "error" ? "Couldn’t save — retrying on next change" : "Draft";
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        crumbs={[{ label: "Operations", href: p() }, { label: "Workflow studio", href: p("/workflows") }, { label: `${wf.name} · v${wf.version}` }]}
-        title={<span className="flex items-center gap-2">{wf.name} <Badge tone={published ? "success" : "indigo"}>v{wf.version} · {published ? "Published" : "Draft"}</Badge></span>}
-        description={published ? `${wf.active_run_count} active run(s) use this version${wf.stock_item_name ? ` · ${wf.stock_item_name}` : ""}` : status}
+        crumbs={[{ label: "Operations", href: p() }, { label: "Items & processes", href: p("/items") }, ...(wf.stock_item_id ? [{ label: wf.stock_item_name ?? "Item", href: p(`/items/${wf.stock_item_id}`) }] : []), { label: wf.label }]}
+        title={<span className="flex items-center gap-2">{wf.stock_item_name ?? "Workflow"} <Badge tone={live ? "success" : published ? "gray" : "indigo"}>{wf.label} · {statusText}</Badge></span>}
+        description={published ? (dirty ? `Unsaved edits — saving creates ${nextLabel} and makes it live` : `${wf.active_run_count} active run(s) use this version`) : status}
         actions={
           <>
             <Button onClick={() => setVersionsOpen(true)}><History /> Versions</Button>
-            {!published ? <Button onClick={() => void runValidate()} loading={validate.isPending}><ShieldCheck /> Check</Button> : null}
+            {!readOnly ? <Button onClick={() => void runValidate()} loading={validate.isPending}><ShieldCheck /> Check</Button> : null}
+            {!published && canPublish ? <Button variant="destructive" onClick={() => setConfirmDelete(true)}><Trash2 /> Delete draft</Button> : null}
             {published ? (
-              canWrite ? <Button variant="primary" onClick={() => void createVersion()} loading={newVersion.isPending}><CopyPlus /> Create new version</Button> : null
+              canPublish ? <Button variant="primary" disabled={!dirty} onClick={() => void saveRevision()} loading={revise.isPending}><Pencil /> Save as {nextLabel}</Button> : null
             ) : canPublish ? (
               <Button variant="primary" onClick={() => setConfirmPublish(true)}><Rocket /> Publish</Button>
             ) : null}
@@ -118,10 +139,11 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
         }
       />
       {published ? (
-        <Hint tone="sky" title="Published versions are read-only">Runs pin this exact version. To change the flow, create v{wf.version + 1} — active runs keep using v{wf.version}.</Hint>
+        <Hint tone="sky" title={readOnly ? "Published versions are read-only" : `Edits save as ${nextLabel}`}>{readOnly ? "Runs pin this exact version." : `${wf.label} itself never changes — your edit becomes ${nextLabel} and goes live at once. Runs already started keep the version they began with.`}</Hint>
       ) : null}
-      <div className="grid min-h-[620px] gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="relative overflow-hidden rounded-2xl border border-line bg-canvas" style={{ height: "min(72vh, 760px)" }}>
+      {/* Canvas gets most of the screen: nearly full viewport height on desktop, 65% of the screen on phones with the panel below. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(280px,24vw,360px)]">
+        <div className="relative h-[65dvh] min-h-[420px] overflow-hidden rounded-2xl border border-line bg-canvas max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 lg:h-[calc(100dvh-230px)] lg:min-h-[560px]">
           {!readOnly ? <ShapePalette onAdd={(s) => store.addNode(s)} /> : null}
           <FlowCanvas
             graph={graph}
@@ -135,7 +157,7 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
             onRemoveNode={store.removeNode}
           />
         </div>
-        <aside className="flex max-h-[min(72vh,760px)] flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface px-4 py-4">
+        <aside className="flex flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface px-4 py-4 lg:h-[calc(100dvh-230px)] lg:min-h-[560px]">
           {selNode ? <NodePanel node={selNode} store={store} readOnly={readOnly} issues={byNode.get(selNode.id) ?? []} />
             : selEdge ? <EdgePanel edge={selEdge} store={store} readOnly={readOnly} />
             : (
@@ -151,11 +173,21 @@ function Editor({ wf }: { wf: NonNullable<ReturnType<typeof useWorkflow>["data"]
       <ConfirmDialog
         open={confirmPublish}
         onOpenChange={setConfirmPublish}
-        title={`Publish v${wf.version}?`}
-        description="We’ll check the flow first. After publishing, this version is locked and can be used to launch runs."
+        title={`Publish ${wf.label}?`}
+        description="We’ll check the flow first. It becomes the live version for this item (the previous live one is superseded) and can be used to launch runs."
         confirmLabel="Check & publish"
         loading={validate.isPending || publish.isPending}
         onConfirm={doPublish}
+      />
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete draft ${wf.label}?`}
+        description="The draft and its canvas are removed. Published versions are not affected."
+        confirmLabel="Delete draft"
+        destructive
+        loading={remove.isPending}
+        onConfirm={deleteDraft}
       />
       <VersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} workflowId={wf.id} currentId={wf.id} />
     </div>

@@ -30,6 +30,7 @@ class StockItemIn(InModel):
     gst_rate: DecimalStr | None = None
     opening_qty: DecimalStr | None = None
     opening_rate: DecimalStr | None = None
+    unit_price: DecimalStr | None = None
     reorder_level: DecimalStr | None = None
     diagram_storage_key: str | None = None
     custom_fields: Any | None = None

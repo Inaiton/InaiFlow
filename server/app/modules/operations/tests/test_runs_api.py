@@ -26,43 +26,60 @@ async def _vouchers(run_id: str, base_type: str) -> int:
 
 
 # ---------------------------------------------------------------- workflows
-async def test_workflow_publish_and_version_immutability(client, owner):
+async def test_workflow_versions_revisions_and_single_live(client, owner):
+    item = str(await stock_item(owner.org_id))
     r = await client.post(f"{API}/operations/workflows", headers=owner.headers,
-                          json={"name": "CNC", "from_library_key": "cnc-machining-final-inspection"})  # fmt: skip
+                          json={"stock_item_id": item, "from_library_key": "cnc-machining-final-inspection"})  # fmt: skip
     assert r.status_code == 201, r.text
     wf = r.json()
-    assert wf["status"] == "DRAFT" and wf["version"] == 1 and wf["node_count"] == 7 and wf["iso_clause_ref"] == "8.5.1"
-    r = await client.put(f"{API}/operations/workflows/{wf['id']}", headers=owner.headers, json={"name": "CNC v1"})
-    assert r.status_code == 200 and r.json()["name"] == "CNC v1"
+    assert wf["status"] == "DRAFT" and wf["label"] == "v1" and wf["name"] == "v1" and wf["node_count"] == 7
+    assert wf["iso_clause_ref"] == "8.5.1" and wf["is_live"] is False
+    r = await client.post(f"{API}/operations/workflows", headers=owner.headers, json={"stock_item_id": item})
+    assert r.status_code == 409  # one draft per item
+    r = await client.put(f"{API}/operations/workflows/{wf['id']}", headers=owner.headers, json={"description": "d"})
+    assert r.status_code == 200 and r.json()["description"] == "d"
     r = await client.post(f"{API}/operations/workflows/{wf['id']}/validate", headers=owner.headers)
     assert r.json()["valid"] is True
     assert (
         await client.post(f"{API}/operations/workflows/{wf['id']}/publish", headers=owner.headers)
     ).status_code == 200
-    r = await client.put(f"{API}/operations/workflows/{wf['id']}", headers=owner.headers, json={"name": "x"})
+    r = await client.put(f"{API}/operations/workflows/{wf['id']}", headers=owner.headers, json={"description": "x"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "WORKFLOW_PUBLISHED"
     r = await client.delete(f"{API}/operations/workflows/{wf['id']}", headers=owner.headers)
     assert r.json()["error"]["code"] == "WORKFLOW_PUBLISHED"
-    r = await client.post(f"{API}/operations/workflows/{wf['id']}/new-version", headers=owner.headers)
-    assert r.status_code == 201
+    # editing a published version makes v1r1, live at once
+    graph = wf["graph_definition"]
+    r = await client.post(f"{API}/operations/workflows/{wf['id']}/revise", headers=owner.headers,
+                          json={"graph_definition": graph})  # fmt: skip
+    assert r.status_code == 201, r.text
+    r1 = r.json()
+    ids = [n["id"] for n in graph["nodes"]]
+    assert r1["label"] == "v1r1" and r1["is_live"] and [n["id"] for n in r1["graph_definition"]["nodes"]] == ids
+    r = await client.post(f"{API}/operations/workflows/{wf['id']}/revise", headers=owner.headers,
+                          json={"graph_definition": graph})  # fmt: skip
+    assert r.json()["label"] == "v1r2"
+    # copy from another item's workflow into a new item: independent v1
+    other = str(await stock_item(owner.org_id))
+    r = await client.post(f"{API}/operations/workflows", headers=owner.headers,
+                          json={"stock_item_id": other, "copy_from_workflow_id": r1["id"]})  # fmt: skip
+    assert r.status_code == 201 and r.json()["label"] == "v1" and r.json()["template_key"] != wf["template_key"]
+    assert [n["id"] for n in r.json()["graph_definition"]["nodes"]] == ids
+    # new workflow for the first item is v2 (draft, listed first); deleting the draft works
+    r = await client.post(f"{API}/operations/workflows", headers=owner.headers, json={"stock_item_id": item})
     v2 = r.json()
-    assert v2["version"] == 2 and v2["status"] == "DRAFT" and v2["template_key"] == wf["template_key"]
-    assert v2["graph_definition"] == wf["graph_definition"]
-    r = await client.post(f"{API}/operations/workflows/{wf['id']}/new-version", headers=owner.headers)
-    assert r.status_code == 409
-    r = await client.get(f"{API}/operations/workflows/{v2['id']}/versions", headers=owner.headers)
-    assert [v["version"] for v in r.json()] == [2, 1]
-    listed = (await client.get(f"{API}/operations/workflows", headers=owner.headers)).json()
-    assert [w["version"] for w in listed if w["template_key"] == wf["template_key"]] == [2]
-    every = (await client.get(f"{API}/operations/workflows?all_versions=true", headers=owner.headers)).json()
-    assert len([w for w in every if w["template_key"] == wf["template_key"]]) == 2
+    assert v2["label"] == "v2" and v2["status"] == "DRAFT"
+    versions = (await client.get(f"{API}/operations/workflows/{v2['id']}/versions", headers=owner.headers)).json()
+    assert [v["label"] for v in versions] == ["v2", "v1r2", "v1r1", "v1"]
+    assert [v["label"] for v in versions if v["is_live"]] == ["v1r2"]
+    listed = (await client.get(f"{API}/operations/workflows?stock_item_id={item}", headers=owner.headers)).json()
+    assert [w["label"] for w in listed] == ["v1r2"]
     assert (await client.delete(f"{API}/operations/workflows/{v2['id']}", headers=owner.headers)).status_code == 204
 
 
 async def test_invalid_graph_cannot_publish(client, owner):
     graph = {"nodes": [node("a", "RECTANGLE", "A")], "edges": [edge("a", "ghost")]}
     r = await client.post(
-        f"{API}/operations/workflows", headers=owner.headers, json={"name": "bad", "graph_definition": graph}
+        f"{API}/operations/workflows", headers=owner.headers, json={"stock_item_id": str(await stock_item(owner.org_id)), "graph_definition": graph}
     )
     wid = r.json()["id"]
     res = (await client.post(f"{API}/operations/workflows/{wid}/validate", headers=owner.headers)).json()
@@ -75,7 +92,7 @@ async def test_library_and_draft_run_rejected(client, owner):
     lib = (await client.get(f"{API}/operations/workflow-library", headers=owner.headers)).json()
     assert {t["key"] for t in lib} >= {"incoming-material-inspection", "assembly-and-test"}
     r = await client.post(
-        f"{API}/operations/workflows", headers=owner.headers, json={"name": "d", "graph_definition": simple_graph()}
+        f"{API}/operations/workflows", headers=owner.headers, json={"stock_item_id": str(await stock_item(owner.org_id)), "graph_definition": simple_graph()}
     )
     r = await client.post(f"{API}/operations/runs", headers=owner.headers,
                           json={"workflow_id": r.json()["id"], "period_month": "2026-09-01", "planned_qty": "5"})  # fmt: skip
@@ -85,7 +102,7 @@ async def test_library_and_draft_run_rejected(client, owner):
 # ---------------------------------------------------------------- run lifecycle
 async def test_full_run_lifecycle_with_reject_rework_skip_and_succeed(client, owner):
     item = await stock_item(owner.org_id, rate="10")
-    wf = await published_workflow(client, owner)
+    wf = await published_workflow(client, owner, stock_item_id=str(item))
     run = await new_run(client, owner, wf, "100", stock_item_id=str(item))
     assert run["status"] == "IN_PROGRESS" and run["workflow_version"] == 1
     assert [s["node_id"] for s in run["steps"]] == ["start", "cut", "qc", "end"]
@@ -280,11 +297,11 @@ async def test_expired_instrument_blocks_execution(client, owner):
 async def test_operator_can_execute_but_not_publish(client, owner):
     operator = await add_member(owner.org_id, "OPERATOR")
     r = await client.post(
-        f"{API}/operations/workflows", headers=operator.headers, json={"name": "x", "graph_definition": simple_graph()}
+        f"{API}/operations/workflows", headers=operator.headers, json={"stock_item_id": str(await stock_item(owner.org_id)), "graph_definition": simple_graph()}
     )
     assert r.status_code == 403
     r = await client.post(
-        f"{API}/operations/workflows", headers=owner.headers, json={"name": "y", "graph_definition": simple_graph()}
+        f"{API}/operations/workflows", headers=owner.headers, json={"stock_item_id": str(await stock_item(owner.org_id)), "graph_definition": simple_graph()}
     )
     r = await client.post(f"{API}/operations/workflows/{r.json()['id']}/publish", headers=operator.headers)
     assert r.status_code == 403
@@ -383,7 +400,7 @@ async def test_interface_payroll_allocation_and_queries(client, owner):
 
 async def test_dossier_pdf_docx_and_save(client, owner):
     item = await stock_item(owner.org_id)
-    wf = await published_workflow(client, owner)
+    wf = await published_workflow(client, owner, stock_item_id=str(item))
     run = await new_run(client, owner, wf, "4", stock_item_id=str(item))
     await execute(client, owner, run, "start", input_qty="4", accepted_qty="4", rejected_qty="0")
     r = await client.get(f"{API}/operations/runs/{run['id']}/dossier?format=pdf", headers=owner.headers)
@@ -401,9 +418,14 @@ async def test_auditor_sees_only_granted_item_runs(client, owner):
     from tests.factories import create_user
 
     item_a, item_b = await stock_item(owner.org_id, "Component A"), await stock_item(owner.org_id, "Component B")
-    wf = await published_workflow(client, owner)
-    run_a = await new_run(client, owner, wf, "1", stock_item_id=str(item_a))
-    run_b = await new_run(client, owner, wf, "1", stock_item_id=str(item_b))
+    wf_a = await published_workflow(client, owner, stock_item_id=str(item_a))
+    wf_b = await published_workflow(client, owner, stock_item_id=str(item_b))
+    run_a = await new_run(client, owner, wf_a, "1")
+    run_b = await new_run(client, owner, wf_b, "1")
+    r = await client.post(f"{API}/operations/runs", headers=owner.headers,
+                          json={"workflow_id": wf_a["id"], "period_month": "2026-09-01", "planned_qty": "1",
+                                "stock_item_id": str(item_b)})  # fmt: skip
+    assert r.status_code == 400  # a workflow only runs for its own item
     auditor = await create_user(mfa=True, full_name="Isha Auditor")
     expires = (datetime.now(UTC) + timedelta(days=10)).isoformat()
     r = await client.post(f"{API}/operations/iso/auditor-invites", headers=owner.headers,
@@ -473,3 +495,46 @@ async def test_items_facade_lists_stock_items(client, owner):
     assert r.status_code == 200 and r.json()["stats"]["run_count"] == 1 and r.json()["workflow_count"] == 1
     listed = (await client.get(f"{API}/operations/items?q=Facade", headers=owner.headers)).json()
     assert [i["id"] for i in listed["items"]] == [str(item)]
+
+
+# ---------------------------------------------------------------- correcting a recorded step
+async def test_edit_step_reflows_downstream(client, owner):
+    graph = {"nodes": [node("start", "OVAL", "Start"), node("cut", "RECTANGLE", "Cut"), node("pack", "RECTANGLE", "Pack"),
+                       node("end", "TERMINATOR", "FG")],
+             "edges": [edge("start", "cut"), edge("cut", "pack"), edge("pack", "end")]}  # fmt: skip
+    item = await stock_item(owner.org_id, rate="10")
+    wf = await published_workflow(client, owner, graph, stock_item_id=str(item))
+    run = await new_run(client, owner, wf, "100")
+    for nid in ("start", "cut", "pack"):
+        assert (await execute(client, owner, run, nid, input_qty="100", accepted_qty="100", rejected_qty="0")).status_code == 200
+    assert (await execute(client, owner, run, "end", input_qty="60", accepted_qty="60", rejected_qty="0")).status_code == 200
+    run = await get_run(client, owner, run)
+    sid = step(run, "cut")["id"]
+    url = f"{API}/operations/runs/{run['id']}/steps/{sid}/entry"
+    r = await client.put(url, headers=owner.headers, json={"accepted_qty": "70", "rejected_qty": "20"})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "QTY_MISMATCH"  # must add up to the 100 recorded
+    r = await client.put(url, headers=owner.headers, json={"accepted_qty": "70", "rejected_qty": "30",
+                                                           "defect_description": "Burr"})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert r.json()["ncr"]["rejected_qty"] == "30.0000" or r.json()["ncr"]["rejected_qty"].startswith("30")
+    run = await get_run(client, owner, run)
+    cut, pack, end = step(run, "cut"), step(run, "pack"), step(run, "end")
+    assert (cut["accepted_qty"], cut["rejected_qty"]) == ("70.00", "30.00")
+    # pack now receives 70 but had passed 100: its accepted is cut back to 70, end receives 30 fewer
+    assert (pack["input_qty"], pack["accepted_qty"], pack["status"]) == ("70.00", "70.00", "PASSED")
+    # end had already accepted 60 of its 100; it now gets 70, so 10 still wait there
+    assert (end["input_qty"], end["accepted_qty"], end["status"]) == ("70.00", "60.00", "ACTIVE")
+    assert run["rejected_qty"] == "30.00" and run["accepted_qty"] == "60.00"
+    # cutting below what end already finished pulls finished goods back
+    r = await client.put(url, headers=owner.headers, json={"accepted_qty": "50", "rejected_qty": "50"})
+    assert r.status_code == 200, r.text
+    end = step(await get_run(client, owner, run), "end")
+    assert (end["input_qty"], end["accepted_qty"], end["status"]) == ("50.00", "50.00", "PASSED")
+    # a signed-off downstream step blocks the correction without an override reason
+    pack_id = step(await get_run(client, owner, run), "pack")["id"]
+    assert (await client.post(f"{API}/operations/runs/{run['id']}/steps/{pack_id}/signoff", headers=owner.headers)).status_code == 200
+    r = await client.put(url, headers=owner.headers, json={"accepted_qty": "40", "rejected_qty": "60"})
+    assert r.status_code == 423
+    r = await client.put(url, headers=owner.headers, json={"accepted_qty": "40", "rejected_qty": "60",
+                                                           "override_reason": "Recount"})  # fmt: skip
+    assert r.status_code == 200, r.text

@@ -4,7 +4,7 @@
 ```
 cd server && uv sync
 createdb -O inaiflow_owner inaiflow_dev          # a NON-superuser owner role (RLS must apply)
-uv run alembic upgrade head                      # 0001_baseline ← 0002_accounts ← 0003_payroll ← 0004_ops_docs ← 0005_superadmin
+uv run alembic upgrade head                      # 0001_baseline ← 0002_accounts ← 0003_payroll ← 0004_ops_docs ← 0005_superadmin ← 0006_item_unit_price
 uv run uvicorn app.main:app --reload             # http://localhost:8000/api/v1/health, /docs, /openapi.json
 uv run python -m app.cli create-superadmin --email you@x.com --name "You"
 uv run ruff check . && uv run ruff format --check . && uv run lint-imports && uv run pytest

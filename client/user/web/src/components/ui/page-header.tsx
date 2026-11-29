@@ -2,6 +2,10 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { CrumbPortal } from "./crumb-portal";
+
+// Must match ROUTE_SLOT_ID in shell/Topbar.tsx (kept as a literal to avoid ui -> shell import).
+const ROUTE_SLOT_ID = "topbar-route";
 
 export interface Crumb {
   label: string;
@@ -23,8 +27,9 @@ export function PageHeader({ crumbs, title, description, actions, className }: P
     <section className={cn("flex flex-wrap items-end gap-3", className)}>
       <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-1.5">
         {crumbs && crumbs.length > 0 ? (
+          <CrumbPortal slotId={ROUTE_SLOT_ID}>
           <nav aria-label="Breadcrumb">
-            <ol className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+            <ol className="flex flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap text-[13px]">
               {crumbs.map((c, i) => {
                 const last = i === crumbs.length - 1;
                 return (
@@ -44,6 +49,7 @@ export function PageHeader({ crumbs, title, description, actions, className }: P
               })}
             </ol>
           </nav>
+          </CrumbPortal>
         ) : null}
         <h1 className="m-0 text-[26px] font-semibold tracking-[-0.2px] text-ink">{title}</h1>
         {description ? <p className="m-0 text-[13.5px] text-fg-muted">{description}</p> : null}

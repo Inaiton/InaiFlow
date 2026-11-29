@@ -11,6 +11,7 @@ import { useOpsItem } from "../../api/items";
 import { useCreateRun } from "../../api/runs";
 import { useWorkflows } from "../../api/workflows";
 import { useOpsPath } from "../../paths";
+import { uuid } from "@/lib/uuid";
 
 /** /operations/runs/new — launch a period run (design Ops-Run-Launch). */
 export function LaunchRunPage() {
@@ -28,7 +29,7 @@ export function LaunchRunPage() {
   const [qty, setQty] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [startNow, setStartNow] = useState(true);
-  const [key] = useState(() => crypto.randomUUID());
+  const [key] = useState(() => uuid());
   const create = useCreateRun();
   const autoTitle = `${item.data?.name ?? wf?.stock_item_name ?? wf?.name ?? "Run"} – ${monthLabel(month)}`;
   const ready = Boolean(wf && qty && !isZero(qty));
@@ -48,13 +49,13 @@ export function LaunchRunPage() {
         actions={<><Button onClick={() => router.back()}>Cancel</Button><Button variant="primary" disabled={!ready} loading={create.isPending} onClick={() => void submit()}><CirclePlay /> Launch run</Button></>}
       />
       {!workflows.data ? <Skeleton className="h-48" /> : published.length === 0 ? (
-        <EmptyState icon={CirclePlay} tone="indigo" title="Publish a workflow first" description="Runs follow a published workflow version." action={<Button asChild variant="primary"><Link href={p("/workflows")}>Open workflow studio</Link></Button>} />
+        <EmptyState icon={CirclePlay} tone="indigo" title="Publish a workflow first" description="Runs follow a published workflow version." action={<Button asChild variant="primary"><Link href={p("/items")}>Open items &amp; processes</Link></Button>} />
       ) : (
         <Card>
-          <Field label="Workflow" required hint={wf ? `v${wf.version} · ${wf.node_count} steps — the run keeps this exact version` : undefined}>
+          <Field label="Workflow" required hint={wf ? `${wf.label} · ${wf.node_count} steps — the run keeps this exact version` : undefined}>
             <NativeSelect value={wf?.id ?? ""} onChange={(e) => setWorkflowId(e.target.value)}>
               <option value="" disabled>Choose a published workflow</option>
-              {published.map((w) => <option key={w.id} value={w.id}>{w.name} · v{w.version}{w.stock_item_name ? ` · ${w.stock_item_name}` : ""}</option>)}
+              {published.map((w) => <option key={w.id} value={w.id}>{w.stock_item_name ?? "Unlinked"} · {w.label} (live)</option>)}
             </NativeSelect>
           </Field>
           <FieldRow>

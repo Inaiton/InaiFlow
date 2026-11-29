@@ -8,5 +8,5 @@ export function useInventoryDefaults(kind: VoucherKind) {
   const godowns = useGodowns(kind.mode !== "accounting");
   const list = godowns.data ?? [];
   const preferred = kind.movement === "OUTWARD" ? list.find((g) => g.godown_type === "FG") : list.find((g) => g.godown_type === "INTERNAL");
-  return { godownId: (preferred ?? list[0])?.id ?? "", loading: godowns.isPending };
+  return { godownId: (preferred ?? list[0])?.id ?? "", loading: godowns.isLoading }; // isLoading, not isPending: a disabled query (accounting-mode vouchers) is pending forever
 }

@@ -2511,7 +2511,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/operations/workflows/{workflow_id}/new-version": {
+    "/api/v1/operations/workflows/{workflow_id}/revise": {
         parameters: {
             query?: never;
             header?: never;
@@ -2520,8 +2520,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** POST /operations/workflows/{workflow_id}/new-version */
-        post: operations["post_operations_workflows_by_workflow_id_new_version"];
+        /** POST /operations/workflows/{workflow_id}/revise */
+        post: operations["post_operations_workflows_by_workflow_id_revise"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2676,6 +2676,23 @@ export interface paths {
         put?: never;
         /** POST /operations/runs/{run_id}/steps/{step_id}/execute */
         post: operations["post_operations_runs_by_run_id_steps_by_step_id_execute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/runs/{run_id}/steps/{step_id}/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PUT /operations/runs/{run_id}/steps/{step_id}/entry */
+        put: operations["put_operations_runs_by_run_id_steps_by_step_id_entry"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4721,6 +4738,8 @@ export interface components {
             opening_qty: string;
             /** Format: decimal */
             opening_rate: string;
+            /** Format: decimal */
+            unit_price: string;
             reorder_level: string | null;
             diagram_url: string | null;
             custom_fields: unknown;
@@ -4748,6 +4767,8 @@ export interface components {
             opening_qty?: string;
             /** Format: decimal */
             opening_rate?: string;
+            /** Format: decimal */
+            unit_price?: string;
             reorder_level?: string | null;
             diagram_storage_key?: string | null;
             custom_fields?: unknown;
@@ -5740,6 +5761,9 @@ export interface components {
             name: string;
             description: string | null;
             version: number;
+            revision: number;
+            label: string;
+            is_live: boolean;
             status: string;
             stock_item_id: string | null;
             stock_item_name: string | null;
@@ -5758,6 +5782,9 @@ export interface components {
             name: string;
             description: string | null;
             version: number;
+            revision: number;
+            label: string;
+            is_live: boolean;
             status: string;
             stock_item_id: string | null;
             stock_item_name: string | null;
@@ -5771,19 +5798,21 @@ export interface components {
             created_by_name: string;
         };
         WorkflowIn: {
-            name: string;
+            /** Format: uuid */
+            stock_item_id: string;
             description?: string | null;
-            stock_item_id?: string | null;
             iso_clause_ref?: string | null;
             graph_definition?: components["schemas"]["WorkflowGraph"] | null;
             from_library_key?: string | null;
+            copy_from_workflow_id?: string | null;
         };
         WorkflowUpdateIn: {
-            name?: string;
             description?: string | null;
-            stock_item_id?: string | null;
             iso_clause_ref?: string | null;
             graph_definition?: components["schemas"]["WorkflowGraph"];
+        };
+        WorkflowReviseIn: {
+            graph_definition: components["schemas"]["WorkflowGraph"];
         };
         ValidationIssue: {
             node_id: string | null;
@@ -5828,6 +5857,8 @@ export interface components {
             opening_qty: string;
             /** Format: decimal */
             opening_rate: string;
+            /** Format: decimal */
+            unit_price: string;
             reorder_level: string | null;
             diagram_url: string | null;
             custom_fields: unknown;
@@ -6032,6 +6063,21 @@ export interface components {
             closed_at: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        StepEditIn: {
+            /** Format: decimal */
+            accepted_qty: string;
+            /** Format: decimal */
+            rejected_qty: string;
+            /** Format: decimal */
+            rework_qty?: string;
+            measurements?: {
+                [key: string]: string;
+            };
+            instrument_id?: string | null;
+            notes?: string | null;
+            defect_description?: string | null;
+            override_reason?: string | null;
         };
         StepExecuteOut: {
             step: components["schemas"]["StepOut"];
@@ -10149,6 +10195,7 @@ export interface operations {
                 status?: components["schemas"]["VoucherStatus"];
                 q?: string;
                 linked_period_run_id?: string;
+                stock_item_id?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -13131,7 +13178,7 @@ export interface operations {
             };
         };
     };
-    post_operations_workflows_by_workflow_id_new_version: {
+    post_operations_workflows_by_workflow_id_revise: {
         parameters: {
             query?: never;
             header: {
@@ -13143,7 +13190,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowReviseIn"];
+            };
+        };
         responses: {
             /** @description OK */
             201: {
@@ -13499,6 +13550,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StepExecuteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepExecuteOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_operations_runs_by_run_id_steps_by_step_id_entry: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": string;
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                run_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepEditIn"];
             };
         };
         responses: {

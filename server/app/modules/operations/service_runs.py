@@ -57,6 +57,7 @@ from app.modules.operations.schemas import (
     RunCreateIn,
     RunOut,
     RunSummary,
+    StepEditIn,
     StepExecuteIn,
     StepExecuteOut,
     StepOut,
@@ -269,6 +270,8 @@ async def create_run(db: AsyncSession, ctx: TenantContext, body: RunCreateIn) ->
         raise InvalidStateError("Runs can only be created from a published workflow version")
     if body.planned_qty <= 0:
         raise ValidationFailedError("Planned quantity must be greater than zero")
+    if wf.stock_item_id and body.stock_item_id and body.stock_item_id != wf.stock_item_id:
+        raise ValidationFailedError("This workflow belongs to another item")
     item_id = body.stock_item_id or wf.stock_item_id
     names = await item_names(db, ctx, [item_id]) if item_id else {}
     if item_id and item_id not in names:
@@ -412,14 +415,15 @@ async def _stock_rate(db: AsyncSession, ctx: TenantContext, item_id: uuid.UUID) 
 
 
 async def _stock_journal(
-    db: AsyncSession, ctx: TenantContext, run: PeriodRun, step: PeriodRunStep, qty: Decimal, to: str, narration: str
+    db: AsyncSession, ctx: TenantContext, run: PeriodRun, step: PeriodRunStep, qty: Decimal, to: str, narration: str,
+    frm: str = "WIP",
 ) -> uuid.UUID | None:
     if run.stock_item_id is None or qty <= 0:
         return None
     godowns = await accounts.get_system_godown_ids(db, ctx)
     rate = await _stock_rate(db, ctx, run.stock_item_id)
     amount = q4(qty * rate)
-    inv = [accounts.SystemInventory(run.stock_item_id, godowns["WIP"], "OUTWARD", qty, rate, amount),
+    inv = [accounts.SystemInventory(run.stock_item_id, godowns[frm], "OUTWARD", qty, rate, amount),
            accounts.SystemInventory(run.stock_item_id, godowns[to], "INWARD", qty, rate, amount)]  # fmt: skip
     return await accounts.post_system_voucher(db, ctx, base_type="STOCK_JOURNAL", voucher_date=today(), entries=[],
                                               inventory=inv, narration=narration, linked_period_run_id=run.id,
@@ -589,6 +593,143 @@ async def succeed_step(
     fx = await _route(db, ctx, run, steps, step, qty, ZERO, ZERO, None)
     await write_audit(db, ctx, "OPERATIONS", "EXECUTE", "period_run_step", step.id,
                       after={"status": step.status, "succeeded_qty": qty}, reason=body.reason)  # fmt: skip
+    return await _execute_out(db, ctx, run, step, fx)
+
+
+# ---------------------------------------------------------------- correcting a recorded entry (re-flows downstream)
+_MAX_REFLOW = 1000  # guards rework loops; each hop only ever shrinks recorded counts
+
+
+def _targets(graph: dict[str, Any], step: PeriodRunStep, branch: str) -> list[str]:
+    if branch == "PASS":
+        return [] if step.node_shape == "TERMINATOR" else g.pass_targets(graph, step.node_id)
+    if branch == "REWORK":
+        t = g.rework_target(graph, step.node_id)
+        return [t] if t else []
+    return g.reject_targets(graph, step.node_id)
+
+
+@dataclass
+class _Reflow:
+    """Works the correction out in memory first, so a refusal (locked step) leaves nothing half-posted."""
+
+    graph: dict[str, Any]
+    by_node: dict[str, PeriodRunStep]
+    touched: dict[uuid.UUID, PeriodRunStep] = field(default_factory=dict)
+    fg: Decimal = ZERO  # net units into finished goods
+    scrap: dict[uuid.UUID, Decimal] = field(default_factory=dict)  # net units scrapped per step
+
+    def outputs_changed(self, step: PeriodRunStep, da: Decimal, dr: Decimal, dw: Decimal) -> list[tuple[str, Decimal]]:
+        if step.node_shape == "TERMINATOR":
+            self.fg += da
+        if dr:
+            self.scrap[step.id] = self.scrap.get(step.id, ZERO) + dr
+        return [(t, d) for branch, d in (("PASS", da), ("REWORK", dw), ("REJECT", dr)) if d
+                for t in _targets(self.graph, step, branch)]  # fmt: skip
+
+    def run(self, queue: list[tuple[str, Decimal]]) -> None:
+        hops = 0
+        while queue:
+            hops += 1
+            if hops > _MAX_REFLOW:
+                raise InvalidStateError("This correction loops through the workflow too many times")
+            node_id, delta = queue.pop(0)
+            t = self.by_node.get(node_id)
+            if t is None:
+                continue
+            self.touched[t.id] = t
+            t.input_qty = dz(t.input_qty) + delta
+            deficit = -pending(t, self.graph)
+            if deficit > 0:  # processed more than now arrives: cut accepted, then rework, then rejected
+                cut = {"a": ZERO, "w": ZERO, "r": ZERO}
+                for k, col in (("a", "accepted_qty"), ("w", "rework_qty"), ("r", "rejected_qty")):
+                    if k == "w" and not has_rework_edge(self.graph, t.node_id):
+                        continue
+                    take = min(deficit, dz(getattr(t, col)))
+                    setattr(t, col, dz(getattr(t, col)) - take)
+                    cut[k], deficit = take, deficit - take
+                queue.extend(self.outputs_changed(t, -cut["a"], -cut["r"], -cut["w"]))
+            if dz(t.input_qty) <= 0 and not any(dz(getattr(t, c)) for c in ("accepted_qty", "rejected_qty", "rework_qty")):
+                t.input_qty, t.status = ZERO, "PENDING"
+            else:
+                settle_status(t, self.graph)
+
+
+async def edit_step(
+    db: AsyncSession, ctx: TenantContext, run_id: uuid.UUID, step_id: uuid.UUID, body: StepEditIn
+) -> StepExecuteOut:
+    """Correct a recorded entry. The new counts must add up to the units already recorded at this step; the
+    differences flow down every branch, cutting later steps' counts where they processed units that no longer arrive."""
+    run, steps, step = await _load_for_step(db, ctx, run_id, step_id)
+    if run.status != "IN_PROGRESS":
+        raise InvalidStateError(f"Steps cannot be corrected while the run is {run.status}")
+    if not step.executed_at or step.status in ("PENDING", "SKIPPED"):
+        raise InvalidStateError("Only recorded steps can be corrected")
+    a, r, w = body.accepted_qty, body.rejected_qty, body.rework_qty or ZERO
+    if min(a, r, w) < 0:
+        raise ValidationFailedError("Quantities must be positive")
+    old_a, old_r, old_w = dz(step.accepted_qty), dz(step.rejected_qty), dz(step.rework_qty)
+    if a + r + w != old_a + old_r + old_w:
+        raise QtyMismatchError("The corrected counts must add up to the units already recorded at this step",
+                               {"recorded": str(old_a + old_r + old_w), "sum": str(a + r + w)})  # fmt: skip
+    await _instrument_guard(db, ctx, body.instrument_id)
+    graph = run.graph_snapshot
+    cfg = g.config_of(g.node_map(graph).get(step.node_id, {}))
+    fields = cfg.get("qc_fields") or []
+    readings = step.qc_measurements or {}
+    if body.measurements is not None:
+        try:
+            readings = qc.build_readings(fields, body.measurements, quick_qc=True)
+        except qc.ReadingError as exc:
+            raise ValidationFailedError(str(exc), {"field": exc.field}) from None
+    if step.node_shape == "DIAMOND" and a > 0:
+        try:
+            passed = qc.evaluate_pass_criteria(cfg.get("pass_criteria"), readings, qc_fields=fields, accepted=a,
+                                               rejected=r, rework=w, input_qty=a + r + w)  # fmt: skip
+        except qc.ExpressionError as exc:
+            raise ValidationFailedError(f"Pass criteria cannot be evaluated: {exc}") from None
+        if not passed:
+            raise ValidationFailedError("QC readings do not meet the pass criteria; units cannot be accepted")
+    before = {s.id: s.to_dict() for s in steps}
+    flow = _Reflow(graph, {s.node_id: s for s in steps})
+    step.accepted_qty, step.rejected_qty, step.rework_qty = a, r, w
+    flow.touched[step.id] = step
+    flow.run(flow.outputs_changed(step, a - old_a, r - old_r, w - old_w))
+    settle_status(step, graph)
+    locked = [s for s in flow.touched.values() if s.is_locked and before[s.id] != s.to_dict()]
+    reason = (body.override_reason or "").strip()
+    if locked and not (ctx.has("operations.qc_signoff", "FULL") and reason):
+        raise StepLockedError(f"Signed-off steps would change: {', '.join(s.step_name for s in locked)}",
+                              {"step_ids": [str(s.id) for s in locked]})  # fmt: skip
+    step.qc_measurements = readings
+    if readings:
+        step.quick_qc = any(x.get("auto_filled") for x in readings.values())
+    step.branch_taken = "PASS" if a > 0 else ("REJECT" if r > 0 else "REWORK")
+    step.instrument_id = body.instrument_id or step.instrument_id
+    step.notes = body.notes if body.notes is not None else step.notes
+    step.executed_by, step.executed_at = ctx.user_id, now()
+    _aggregate(run, steps)
+    fx = _Effects(activated=[s.id for s in flow.touched.values() if s.id != step.id and s.status == "ACTIVE"])
+    title = run.run_title
+    if flow.fg:
+        fx.stock_voucher_id = await _stock_journal(
+            db, ctx, run, step, abs(flow.fg), "FG" if flow.fg > 0 else "WIP",
+            f"{title}: correction, {flow.fg} units finished goods", frm="WIP" if flow.fg > 0 else "FG")  # fmt: skip
+    for sid, qty in flow.scrap.items():
+        at = flow.touched[sid]
+        vid = await _stock_journal(db, ctx, run, at, abs(qty), "SCRAP" if qty > 0 else "WIP",
+                                   f"{title}: correction, {qty} units scrap at {at.step_name}",
+                                   frm="WIP" if qty > 0 else "SCRAP")  # fmt: skip
+        fx.stock_voucher_id = fx.stock_voucher_id or vid
+    if r > old_r:
+        fx.ncr = await create_ncr(db, ctx, run_id=run.id, step_id=step.id, qty=r - old_r, source="AUTO_QC",
+                                  description=(body.defect_description or "").strip()
+                                  or f"{r - old_r} more units rejected at {step.step_name} (correction)")  # fmt: skip
+    for s in flow.touched.values():
+        if before[s.id] != s.to_dict():
+            await write_audit(db, ctx, "OPERATIONS", "OVERRIDE" if s.is_locked else "UPDATE", "period_run_step", s.id,
+                              before=before[s.id], after=s.to_dict(), changed_only=True,
+                              reason=reason or f"Correction of {step.step_name}")  # fmt: skip
     return await _execute_out(db, ctx, run, step, fx)
 
 

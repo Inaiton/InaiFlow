@@ -186,8 +186,8 @@ model GodownIn { name: str  parent_godown_id?: uuid | null  godown_type?: str }
 model StockGroupOut { id: uuid  name: str  parent_id: uuid | null }
 model StockGroupIn { name: str  parent_id?: uuid | null }
 model BomComponent { raw_item_id: uuid  qty_per_unit: decimal  scrap_pct: decimal }
-model StockItemOut { id: uuid  target_type: str  name: str  sku_code: str | null  stock_group_id: uuid | null  stock_group_name: str | null  uom_primary: str  uom_alternate: str | null  uom_conversion_factor: decimal | null  valuation_method: str  hsn_sac_code: str | null  gst_rate: decimal  opening_qty: decimal  opening_rate: decimal  reorder_level: decimal | null  diagram_url: str | null  custom_fields: json  bom_components: BomComponent[]  closing_qty: decimal  closing_value: decimal  created_at: datetime }
-model StockItemIn { target_type?: str  name: str  sku_code?: str | null  stock_group_id?: uuid | null  uom_primary?: str  uom_alternate?: str | null  uom_conversion_factor?: decimal | null  valuation_method?: str  hsn_sac_code?: str | null  gst_rate?: decimal  opening_qty?: decimal  opening_rate?: decimal  reorder_level?: decimal | null  diagram_storage_key?: str | null  custom_fields?: json  bom_components?: BomComponent[] }
+model StockItemOut { id: uuid  target_type: str  name: str  sku_code: str | null  stock_group_id: uuid | null  stock_group_name: str | null  uom_primary: str  uom_alternate: str | null  uom_conversion_factor: decimal | null  valuation_method: str  hsn_sac_code: str | null  gst_rate: decimal  opening_qty: decimal  opening_rate: decimal  unit_price: decimal  reorder_level: decimal | null  diagram_url: str | null  custom_fields: json  bom_components: BomComponent[]  closing_qty: decimal  closing_value: decimal  created_at: datetime }
+model StockItemIn { target_type?: str  name: str  sku_code?: str | null  stock_group_id?: uuid | null  uom_primary?: str  uom_alternate?: str | null  uom_conversion_factor?: decimal | null  valuation_method?: str  hsn_sac_code?: str | null  gst_rate?: decimal  opening_qty?: decimal  opening_rate?: decimal  unit_price?: decimal  reorder_level?: decimal | null  diagram_storage_key?: str | null  custom_fields?: json  bom_components?: BomComponent[] }
 model StockItemUploadIn { content_type: str  size_bytes: int  file_name: str }
 model AccountsSettings { books_locked_until: date | null  invoice_show_logo: bool  invoice_terms: str | null  invoice_declaration: str | null  invoice_bank_details: str | null  invoice_footer: str | null  default_sales_voucher_type_id: uuid | null  default_purchase_voucher_type_id: uuid | null }
 
@@ -251,7 +251,7 @@ model ComputeTaxOut { tax_split: str  taxable_total: decimal  cgst: decimal  sgs
 model StockSummaryRow { stock_item_id: uuid  name: str  stock_group_name: str | null  uom: str  valuation_method: str  quantity: decimal  rate: decimal  value: decimal  reorder_level: decimal | null  below_reorder: bool }
 model StockMovementOut { date: date  voucher_id: uuid  voucher_number: str  voucher_type: str  godown_name: str  inward_qty: decimal  outward_qty: decimal  rate: decimal  balance_qty: decimal  balance_value: decimal }
 
-GET    /accounts/vouchers                    | org accounts.vouchers:READ  | date_from?:date date_to?:date voucher_type_id?:uuid base_type?:str party_ledger_id?:uuid ledger_id?:uuid status?:VoucherStatus q?:str linked_period_run_id?:uuid limit?:int offset?:int | - | 200 Page<VoucherSummary>
+GET    /accounts/vouchers                    | org accounts.vouchers:READ  | date_from?:date date_to?:date voucher_type_id?:uuid base_type?:str party_ledger_id?:uuid ledger_id?:uuid status?:VoucherStatus q?:str linked_period_run_id?:uuid stock_item_id?:uuid limit?:int offset?:int | - | 200 Page<VoucherSummary>
 POST   /accounts/vouchers                    | org accounts.vouchers:WRITE | - | VoucherIn | 201 VoucherOut
 POST   /accounts/vouchers/compute-tax        | org accounts.vouchers:WRITE | - | ComputeTaxIn | 200 ComputeTaxOut
 GET    /accounts/vouchers/{voucher_id}       | org accounts.vouchers:READ  | - | - | 200 VoucherOut
@@ -406,10 +406,11 @@ model Position { x: decimal  y: decimal }
 model WorkflowNode { id: str  shape: NodeShape  label: str  position: Position  config: NodeConfig }
 model WorkflowEdge { id: str  source: str  target: str  branch: Branch  label?: str | null }
 model WorkflowGraph { nodes: WorkflowNode[]  edges: WorkflowEdge[] }
-model WorkflowSummary { id: uuid  template_key: uuid  name: str  description: str | null  version: int  status: str  stock_item_id: uuid | null  stock_item_name: str | null  iso_clause_ref: str | null  node_count: int  active_run_count: int  published_at: datetime | null  created_at: datetime }
+model WorkflowSummary { id: uuid  template_key: uuid  name: str  description: str | null  version: int  revision: int  label: str  is_live: bool  status: str  stock_item_id: uuid | null  stock_item_name: str | null  iso_clause_ref: str | null  node_count: int  active_run_count: int  published_at: datetime | null  created_at: datetime }
 model WorkflowOut extends WorkflowSummary { graph_definition: WorkflowGraph  created_by_name: str }
-model WorkflowIn { name: str  description?: str | null  stock_item_id?: uuid | null  iso_clause_ref?: str | null  graph_definition?: WorkflowGraph | null  from_library_key?: str | null }
-model WorkflowUpdateIn { name?: str  description?: str | null  stock_item_id?: uuid | null  iso_clause_ref?: str | null  graph_definition?: WorkflowGraph }
+model WorkflowIn { stock_item_id: uuid  description?: str | null  iso_clause_ref?: str | null  graph_definition?: WorkflowGraph | null  from_library_key?: str | null  copy_from_workflow_id?: uuid | null }
+model WorkflowUpdateIn { description?: str | null  iso_clause_ref?: str | null  graph_definition?: WorkflowGraph }
+model WorkflowReviseIn { graph_definition: WorkflowGraph }
 model ValidationIssue { node_id: str | null  edge_id: str | null  message: str }
 model WorkflowValidationOut { valid: bool  errors: ValidationIssue[]  warnings: ValidationIssue[] }
 model LibraryTemplateOut { key: str  name: str  description: str  iso_clause_ref: str | null  graph_definition: WorkflowGraph }
@@ -426,6 +427,7 @@ model ReasonIn { reason: str }
 model OptionalReasonIn { reason?: str | null }
 model StepExecuteIn { input_qty: decimal  accepted_qty: decimal  rejected_qty: decimal  rework_qty?: decimal  measurements?: map<str>  quick_qc?: bool  instrument_id?: uuid | null  notes?: str | null  override_reason?: str | null  defect_description?: str | null }
 model NcrOut { id: uuid  ncr_number: str  period_run_id: uuid | null  run_title: str | null  run_step_id: uuid | null  step_name: str | null  rejected_qty: decimal  defect_description: str  root_cause_analysis: str | null  corrective_action: str | null  preventive_action: str | null  verification_notes: str | null  source: str  status: str  assigned_to: uuid | null  assigned_to_name: str | null  closed_by_name: str | null  closed_at: datetime | null  created_at: datetime }
+model StepEditIn { accepted_qty: decimal  rejected_qty: decimal  rework_qty?: decimal  measurements?: map<str>  instrument_id?: uuid | null  notes?: str | null  defect_description?: str | null  override_reason?: str | null }
 model StepExecuteOut { step: StepOut  run: RunSummary  activated_step_ids: uuid[]  ncr: NcrOut | null  stock_voucher_id: uuid | null }
 model RunPostingIn { entry_type: DrCr  amount: decimal  ledger_id: uuid  contra_ledger_id: uuid  voucher_date: date  narration?: str | null  step_id?: uuid | null }
 model RunPostingOut { voucher_id: uuid  money_flow: MoneyFlowOut }
@@ -457,7 +459,7 @@ PUT    /operations/workflows/{workflow_id}   | org operations.workflows:WRITE | 
 DELETE /operations/workflows/{workflow_id}   | org operations.workflows:FULL  | - | - | 204
 POST   /operations/workflows/{workflow_id}/validate | org operations.workflows:READ | - | - | 200 WorkflowValidationOut
 POST   /operations/workflows/{workflow_id}/publish  | org operations.workflows:FULL | - | - | 200 WorkflowOut
-POST   /operations/workflows/{workflow_id}/new-version | org operations.workflows:WRITE | - | - | 201 WorkflowOut
+POST   /operations/workflows/{workflow_id}/revise | org operations.workflows:FULL | - | WorkflowReviseIn | 201 WorkflowOut
 GET    /operations/workflows/{workflow_id}/versions | org operations.workflows:READ | - | - | 200 WorkflowSummary[]
 GET    /operations/runs                      | org operations.runs_execution:READ  | status?:RunStatus stock_item_id?:uuid period_month?:str q?:str limit?:int offset?:int | - | 200 Page<RunSummary>
 POST   /operations/runs                      | org operations.runs_execution:WRITE | - | RunCreateIn | 201 RunOut
@@ -468,6 +470,7 @@ POST   /operations/runs/{run_id}/resume      | org operations.runs_execution:WRI
 POST   /operations/runs/{run_id}/cancel      | org operations.runs_execution:FULL  | - | ReasonIn | 200 RunOut
 POST   /operations/runs/{run_id}/complete    | org operations.runs_execution:FULL  | - | - | 200 RunOut
 POST   /operations/runs/{run_id}/steps/{step_id}/execute | org operations.runs_execution:WRITE | - | StepExecuteIn | 200 StepExecuteOut
+PUT    /operations/runs/{run_id}/steps/{step_id}/entry   | org operations.runs_execution:WRITE | - | StepEditIn | 200 StepExecuteOut
 POST   /operations/runs/{run_id}/steps/{step_id}/skip    | org operations.runs_execution:WRITE | - | ReasonIn | 200 StepExecuteOut
 POST   /operations/runs/{run_id}/steps/{step_id}/succeed | org operations.runs_execution:WRITE | - | OptionalReasonIn | 200 StepExecuteOut
 POST   /operations/runs/{run_id}/steps/{step_id}/signoff | org operations.qc_signoff:WRITE | - | - | 200 StepOut

@@ -1,10 +1,12 @@
 "use client";
 
-import { AlertTriangle, Gauge, ShieldCheck } from "lucide-react";
-import { ErrorState, KpiCard, KpiGrid, Skeleton } from "@/components/ui";
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { ErrorState, Skeleton } from "@/components/ui";
 import { describeError } from "@/core/api/error-messages";
-import { formatQty } from "@/core/money";
-import { useReadiness } from "../../api/iso";
+import { useInstruments, useReadiness } from "../../api/iso";
+import { useOpsPath } from "../../paths";
+import { groupTools, ToolsBar } from "../tools/ToolsExpiry";
 import { Progress } from "../shared/Progress";
 
 export function ReadinessOverview({ onGo }: { onGo: (tab: string) => void }) {
@@ -14,11 +16,7 @@ export function ReadinessOverview({ onGo }: { onGo: (tab: string) => void }) {
   const d = r.data;
   return (
     <div className="flex flex-col gap-5 pt-2">
-      <KpiGrid>
-        <KpiCard title="Audit readiness" value={`${formatQty(d.score_pct, 0)}%`} icon={ShieldCheck} tone="indigo" caption="Compliant clauses ÷ applicable" />
-        <KpiCard title="Open NCRs" value={d.open_ncrs} icon={AlertTriangle} tone={d.open_ncrs ? "danger" : "success"} caption={<button type="button" className="text-link" onClick={() => onGo("ncr")}>Review NCRs</button>} />
-        <KpiCard title="Expired instruments" value={d.expired_instruments} icon={Gauge} tone={d.expired_instruments ? "danger" : "success"} caption={<button type="button" className="text-link" onClick={() => onGo("calibration")}>Calibration register</button>} />
-      </KpiGrid>
+      <ToolsClause />
       <section aria-label="Readiness by clause" className="flex flex-col gap-2">
         <h3 className="m-0 text-[13.5px] font-semibold text-fg">By clause</h3>
         {d.by_clause.map((c) => (
@@ -31,5 +29,23 @@ export function ReadinessOverview({ onGo }: { onGo: (tab: string) => void }) {
         ))}
       </section>
     </div>
+  );
+}
+
+/** Clause 7.1.5 (monitoring & measuring resources) is backed by the tool register. */
+function ToolsClause() {
+  const p = useOpsPath();
+  const list = useInstruments();
+  const total = list.data?.length ?? 0;
+  return (
+    <section aria-label="Measuring tools" className="flex flex-col gap-2 rounded-xl border border-line p-3">
+      <div className="flex items-center gap-2">
+        <h3 className="m-0 flex-1 text-[13.5px] font-semibold text-fg">7.1.5 · Measuring tools</h3>
+        <Link href={p("/tools")} className="inline-flex items-center gap-0.5 text-xs text-link">Tools management <ChevronRight className="size-3" /></Link>
+      </div>
+      {!list.data ? <Skeleton className="h-8" /> : total ? <ToolsBar groups={groupTools(list.data)} total={total} /> : (
+        <p className="m-0 text-xs text-fg-muted">No tools registered — auditors expect calibrated gauges for every QC reading.</p>
+      )}
+    </section>
   );
 }

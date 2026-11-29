@@ -41,8 +41,9 @@ async def stock_item(org_id: uuid.UUID, name: str | None = None, rate: str = "10
 
 
 async def published_workflow(client, actor, graph: dict | None = None, **extra: Any) -> dict:  # noqa: ANN001
+    extra.setdefault("stock_item_id", str(await stock_item(actor.org_id)))
     r = await client.post(f"{API}/operations/workflows", headers=actor.headers,
-                          json={"name": unique("WF "), "graph_definition": graph or simple_graph(), **extra})  # fmt: skip
+                          json={"graph_definition": graph or simple_graph(), **extra})  # fmt: skip
     assert r.status_code == 201, r.text
     r = await client.post(f"{API}/operations/workflows/{r.json()['id']}/publish", headers=actor.headers)
     assert r.status_code == 200, r.text

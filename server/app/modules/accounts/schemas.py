@@ -262,6 +262,7 @@ class StockItemOut(OutModel):
     gst_rate: DecimalStr
     opening_qty: DecimalStr
     opening_rate: DecimalStr
+    unit_price: DecimalStr
     reorder_level: DecimalStr | None
     diagram_url: str | None
     custom_fields: Any
@@ -284,6 +285,7 @@ class StockItemIn(InModel):
     gst_rate: DecimalStr = Field(default=18, ge=0, le=100)
     opening_qty: DecimalStr = 0
     opening_rate: DecimalStr = Field(default=0, ge=0)
+    unit_price: DecimalStr = Field(default=0, ge=0)
     reorder_level: DecimalStr | None = None
     diagram_storage_key: str | None = None
     custom_fields: dict[str, Any] = Field(default_factory=dict)

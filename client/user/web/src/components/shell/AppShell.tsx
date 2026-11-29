@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { setPref, usePref } from "@/core/prefs";
+import { useSidebarCollapsed } from "@/core/sidebar-pref";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./CommandPalette";
@@ -19,10 +19,10 @@ function Frame({ sidebar, collapsed, banner, overlays, children }: { sidebar: Re
     <div className="flex min-h-screen flex-col bg-canvas">
       {banner}
       <div className="flex flex-1 items-stretch">
-        <aside aria-label="Primary navigation" className={cn("sticky top-0 hidden h-screen flex-none lg:block", collapsed ? "w-[92px]" : "w-[252px]")}>
+        <aside aria-label="Primary navigation" className={cn("sticky top-0 hidden h-screen flex-none overflow-hidden transition-[width] duration-300 ease-in-out lg:block", collapsed ? "w-[80px]" : "w-[252px]")}>
           {sidebar}
         </aside>
-        <main id="main" className="flex min-w-0 flex-1 flex-col gap-5 border-l border-line bg-surface px-4 pt-5 pb-7 sm:px-8">
+        <main id="main" className="flex min-w-0 flex-1 flex-col gap-4 border-l border-line bg-surface px-4 pt-3 pb-7 sm:px-8">
           <Topbar />
           {children}
         </main>
@@ -39,8 +39,7 @@ function Frame({ sidebar, collapsed, banner, overlays, children }: { sidebar: Re
 
 /** Tenant layout: sidebar (modules), topbar, impersonation banner, global overlays. */
 export function AppShell({ children }: { children: ReactNode }) {
-  const collapsed = usePref("sidebarCollapsed") === "1";
-  const toggle = () => setPref("sidebarCollapsed", collapsed ? "0" : "1");
+  const [collapsed, toggle] = useSidebarCollapsed();
   return (
     <Frame
       collapsed={collapsed}

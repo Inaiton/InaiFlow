@@ -188,6 +188,7 @@ class StockItem(Base):
     gst_rate: Mapped[Decimal] = mapped_column(RATE, nullable=False, server_default="18")
     opening_qty: Mapped[Decimal] = money()
     opening_rate: Mapped[Decimal] = money()
+    unit_price: Mapped[Decimal] = money()
     reorder_level: Mapped[Decimal | None] = money(nullable=True)
     engineering_diagram_url: Mapped[str | None] = textcol()
     diagram_storage_key: Mapped[str | None] = textcol()

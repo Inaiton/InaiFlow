@@ -59,7 +59,7 @@ export function eventToCombo(e: KeyLike): Combo {
   const code = e.code ?? "";
   if (/^Key[A-Z]$/.test(code)) key = code.slice(3).toLowerCase();
   else if (/^Digit\d$/.test(code)) key = code.slice(5);
-  else key = e.key.toLowerCase();
+  else key = (e.key ?? "").toLowerCase(); // browser autofill fires key-less events
   key = ALIASES[key] ?? key;
   const isSymbol = key.length === 1 && !/[a-z0-9]/.test(key);
   const mods: string[] = [];

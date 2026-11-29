@@ -26,10 +26,13 @@ function Body({ name, onClose, onCreated }: { name: string; onClose: () => void;
     }
   });
   return (
-    <DialogContent title="Create stock item" size="md" description="Opening stock, BOM and drawings can be added later in Inventory"
+    <DialogContent title="Create stock item" size="md" description="Specs, BOM and drawings can be added later from the item"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => void submit()}>Create item</Button></>}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.stopPropagation(); void submit(e); }} noValidate>
-        <Field label="Name" required error={errors.name?.message}><Input autoFocus {...register("name")} /></Field>
+        <FieldRow>
+          <Field label="Name" required error={errors.name?.message}><Input autoFocus {...register("name")} /></Field>
+          <Field label="Unit price" required error={errors.unit_price?.message}><Controller control={control} name="unit_price" render={({ field }) => <DecimalInput decimals={4} value={field.value} onValueChange={(v) => field.onChange(v ?? "")} prefix="₹" />} /></Field>
+        </FieldRow>
         <FieldRow>
           <Field label="Unit"><NativeSelect {...register("uom_primary")}>{UOMS.map((u) => <option key={u}>{u}</option>)}</NativeSelect></Field>
           <Field label="HSN/SAC" error={errors.hsn_sac_code?.message}><Input {...register("hsn_sac_code")} /></Field>

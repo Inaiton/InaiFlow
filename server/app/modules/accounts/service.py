@@ -610,7 +610,7 @@ async def item_outs(db: AsyncSession, ctx: TenantContext, items: list[StockItem]
                                 uom_primary=i.uom_primary, uom_alternate=i.uom_alternate,
                                 uom_conversion_factor=i.uom_conversion_factor, valuation_method=i.valuation_method,
                                 hsn_sac_code=i.hsn_sac_code, gst_rate=i.gst_rate, opening_qty=i.opening_qty,
-                                opening_rate=i.opening_rate, reorder_level=i.reorder_level, diagram_url=url,
+                                opening_rate=i.opening_rate, unit_price=i.unit_price, reorder_level=i.reorder_level, diagram_url=url,
                                 custom_fields=i.custom_fields or {}, bom_components=list(i.bom_components or []),
                                 closing_qty=v.closing_qty, closing_value=v.closing_value,
                                 created_at=i.created_at))  # fmt: skip
@@ -654,7 +654,7 @@ async def _validate_item(db: AsyncSession, ctx: TenantContext, body: StockItemIn
 def _apply_item(item: StockItem, body: StockItemIn, fields: set[str]) -> None:
     for f in ("target_type", "name", "sku_code", "stock_group_id", "uom_primary", "uom_alternate",
               "uom_conversion_factor", "valuation_method", "hsn_sac_code", "gst_rate", "opening_qty", "opening_rate",
-              "reorder_level", "diagram_storage_key", "custom_fields"):  # fmt: skip
+              "unit_price", "reorder_level", "diagram_storage_key", "custom_fields"):  # fmt: skip
         if f in fields:
             setattr(item, f, getattr(body, f))
     if "bom_components" in fields:

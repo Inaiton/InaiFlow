@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 export function Logo({ href = "/", compact = false, className }: { href?: string; compact?: boolean; className?: string }) {
   return (
     <Link href={href} aria-label="InaiFlow home" className={cn("flex items-center gap-2.5 px-1 py-1.5 no-underline", className)}>
-      <Image src="/brand/logo-mark.png" alt="" width={36} height={36} className="size-9 object-contain" priority />
+      <Image src="/brand/logo-mark.png" alt="" width={44} height={44} className="size-11 shrink-0 object-contain" priority />
       {compact ? null : (
         <span className="flex flex-col gap-[3px]">
           <span className="text-[22px] leading-none font-bold tracking-[-0.3px] text-ink">

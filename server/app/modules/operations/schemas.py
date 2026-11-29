@@ -99,6 +99,9 @@ class WorkflowSummary(OutModel):
     name: str
     description: str | None
     version: int
+    revision: int
+    label: str
+    is_live: bool
     status: str
     stock_item_id: uuid.UUID | None
     stock_item_name: str | None
@@ -115,20 +118,22 @@ class WorkflowOut(WorkflowSummary):
 
 
 class WorkflowIn(InModel):
-    name: str = Field(min_length=1, max_length=200)
+    stock_item_id: uuid.UUID
     description: str | None = None
-    stock_item_id: uuid.UUID | None = None
     iso_clause_ref: str | None = None
     graph_definition: WorkflowGraph | None = None
     from_library_key: str | None = None
+    copy_from_workflow_id: uuid.UUID | None = None
 
 
 class WorkflowUpdateIn(InModel):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
-    stock_item_id: uuid.UUID | None = None
     iso_clause_ref: str | None = None
     graph_definition: WorkflowGraph | None = None
+
+
+class WorkflowReviseIn(InModel):
+    graph_definition: WorkflowGraph
 
 
 class ValidationIssue(OutModel):
@@ -175,6 +180,7 @@ class OpsItemOut(OutModel):
     gst_rate: DecimalStr
     opening_qty: DecimalStr
     opening_rate: DecimalStr
+    unit_price: DecimalStr
     reorder_level: DecimalStr | None
     diagram_url: str | None
     custom_fields: Any
@@ -302,6 +308,17 @@ class StepExecuteIn(InModel):
     notes: str | None = None
     override_reason: str | None = None
     defect_description: str | None = None
+
+
+class StepEditIn(InModel):
+    accepted_qty: DecimalStr
+    rejected_qty: DecimalStr
+    rework_qty: DecimalStr | None = None
+    measurements: dict[str, str] | None = None
+    instrument_id: uuid.UUID | None = None
+    notes: str | None = None
+    defect_description: str | None = None
+    override_reason: str | None = None
 
 
 class NcrOut(OutModel):

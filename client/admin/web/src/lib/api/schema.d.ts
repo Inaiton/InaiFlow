@@ -2511,7 +2511,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/operations/workflows/{workflow_id}/new-version": {
+    "/api/v1/operations/workflows/{workflow_id}/revise": {
         parameters: {
             query?: never;
             header?: never;
@@ -2520,8 +2520,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** POST /operations/workflows/{workflow_id}/new-version */
-        post: operations["post_operations_workflows_by_workflow_id_new_version"];
+        /** POST /operations/workflows/{workflow_id}/revise */
+        post: operations["post_operations_workflows_by_workflow_id_revise"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4721,6 +4721,8 @@ export interface components {
             opening_qty: string;
             /** Format: decimal */
             opening_rate: string;
+            /** Format: decimal */
+            unit_price: string;
             reorder_level: string | null;
             diagram_url: string | null;
             custom_fields: unknown;
@@ -4748,6 +4750,8 @@ export interface components {
             opening_qty?: string;
             /** Format: decimal */
             opening_rate?: string;
+            /** Format: decimal */
+            unit_price?: string;
             reorder_level?: string | null;
             diagram_storage_key?: string | null;
             custom_fields?: unknown;
@@ -5740,6 +5744,9 @@ export interface components {
             name: string;
             description: string | null;
             version: number;
+            revision: number;
+            label: string;
+            is_live: boolean;
             status: string;
             stock_item_id: string | null;
             stock_item_name: string | null;
@@ -5758,6 +5765,9 @@ export interface components {
             name: string;
             description: string | null;
             version: number;
+            revision: number;
+            label: string;
+            is_live: boolean;
             status: string;
             stock_item_id: string | null;
             stock_item_name: string | null;
@@ -5771,19 +5781,21 @@ export interface components {
             created_by_name: string;
         };
         WorkflowIn: {
-            name: string;
+            /** Format: uuid */
+            stock_item_id: string;
             description?: string | null;
-            stock_item_id?: string | null;
             iso_clause_ref?: string | null;
             graph_definition?: components["schemas"]["WorkflowGraph"] | null;
             from_library_key?: string | null;
+            copy_from_workflow_id?: string | null;
         };
         WorkflowUpdateIn: {
-            name?: string;
             description?: string | null;
-            stock_item_id?: string | null;
             iso_clause_ref?: string | null;
             graph_definition?: components["schemas"]["WorkflowGraph"];
+        };
+        WorkflowReviseIn: {
+            graph_definition: components["schemas"]["WorkflowGraph"];
         };
         ValidationIssue: {
             node_id: string | null;
@@ -5828,6 +5840,8 @@ export interface components {
             opening_qty: string;
             /** Format: decimal */
             opening_rate: string;
+            /** Format: decimal */
+            unit_price: string;
             reorder_level: string | null;
             diagram_url: string | null;
             custom_fields: unknown;
@@ -13131,7 +13145,7 @@ export interface operations {
             };
         };
     };
-    post_operations_workflows_by_workflow_id_new_version: {
+    post_operations_workflows_by_workflow_id_revise: {
         parameters: {
             query?: never;
             header: {
@@ -13143,7 +13157,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowReviseIn"];
+            };
+        };
         responses: {
             /** @description OK */
             201: {

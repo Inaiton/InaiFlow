@@ -1871,12 +1871,12 @@
   },
   {
     "method": "POST",
-    "path": "/api/v1/operations/workflows/{workflow_id}/new-version",
+    "path": "/api/v1/operations/workflows/{workflow_id}/revise",
     "auth": "org",
-    "permission": "operations.workflows:WRITE",
+    "permission": "operations.workflows:FULL",
     "admin_roles": null,
     "status": 201,
-    "request": null,
+    "request": "WorkflowReviseIn",
     "response": "WorkflowOut"
   },
   {
@@ -1977,6 +1977,16 @@
     "admin_roles": null,
     "status": 200,
     "request": "StepExecuteIn",
+    "response": "StepExecuteOut"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/operations/runs/{run_id}/steps/{step_id}/entry",
+    "auth": "org",
+    "permission": "operations.runs_execution:WRITE",
+    "admin_roles": null,
+    "status": 200,
+    "request": "StepEditIn",
     "response": "StepExecuteOut"
   },
   {

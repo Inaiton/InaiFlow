@@ -14,6 +14,7 @@ import type { WorkflowNode } from "../../lib/graph";
 import { acceptRemainder, checkCounts, type StepCounts } from "../../lib/quantities";
 import { countOutOfTolerance, missingRequired, quickQcAutofill } from "../../lib/tolerance";
 import { QcReadingsTable } from "./QcReadingsTable";
+import { uuid } from "@/lib/uuid";
 
 export type EntryMode = "full" | "quick";
 
@@ -26,7 +27,7 @@ export function StepEntryForm({ runId, step, node, initialMode, onDone, onCancel
   const canIso = useCan("operations.iso_compliance", "READ");
   const instruments = useInstruments(undefined, canIso);
   const execute = useExecuteStep(runId);
-  const [key] = useState(() => crypto.randomUUID());
+  const [key] = useState(() => uuid());
   const [mode, setMode] = useState<EntryMode>(initialMode);
   const [counts, setCounts] = useState<StepCounts>(() => ({ input: step.input_qty, accepted: initialMode === "quick" ? step.input_qty : "", rejected: initialMode === "quick" ? "0" : "", rework: "" }));
   const [values, setValues] = useState<Record<string, string>>(() => {

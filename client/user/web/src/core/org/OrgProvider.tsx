@@ -27,6 +27,8 @@ export const myOrgsQuery = () => ({
   queryKey: qk.me("organizations"),
   queryFn: () => unwrap(api.GET("/api/v1/me/organizations")),
   staleTime: 60_000,
+  // Logo URLs are signed with a 5-minute TTL (server DOWNLOAD_TTL): refresh before they expire.
+  refetchInterval: 4 * 60_000,
 });
 
 export type OrgResolution =
@@ -49,6 +51,7 @@ export function useResolveOrg(slug: string): OrgResolution {
     queryFn: () => unwrap(createOrgClient(orgId!).GET("/api/v1/org/context")),
     enabled: Boolean(orgId),
     staleTime: 60_000,
+    refetchInterval: 4 * 60_000, // re-sign logo_url before its 5-minute TTL
     retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
   });
 

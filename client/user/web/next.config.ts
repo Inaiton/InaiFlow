@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-const serverUrl = (process.env.SERVER_URL ?? "http://localhost:8000").replace(/\/$/, "");
+const serverUrl = (process.env.SERVER_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 const isDev = process.env.NODE_ENV !== "production";
 
 // Nonce-free CSP (plan §3.9). Next.js App Router injects inline bootstrap scripts, so
@@ -32,6 +32,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Dev only: allow opening the dev server from another device on the LAN (HMR/_next requests).
+  allowedDevOrigins: ["192.168.1.36"],
+  experimental: { optimizePackageImports: ["lucide-react", "radix-ui", "date-fns"] },
   reactStrictMode: true,
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${serverUrl}/api/v1/:path*` }];

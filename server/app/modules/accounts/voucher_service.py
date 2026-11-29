@@ -376,6 +376,9 @@ async def list_vouchers(db: AsyncSession, ctx: TenantContext, page: PageParams, 
         stmt = stmt.where(Voucher.status == f["status"])
     if f.get("linked_period_run_id"):
         stmt = stmt.where(Voucher.linked_period_run_id == f["linked_period_run_id"])
+    if f.get("stock_item_id"):
+        stmt = stmt.where(Voucher.id.in_(select(VoucherInventoryEntry.voucher_id).where(
+            VoucherInventoryEntry.org_id == ctx.org_id, VoucherInventoryEntry.stock_item_id == f["stock_item_id"])))  # fmt: skip
     if f.get("q"):
         like = f"%{f['q'].strip()}%"
         stmt = stmt.where(or_(Voucher.voucher_number.ilike(like), Voucher.narration.ilike(like),

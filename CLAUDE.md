@@ -16,7 +16,7 @@ server/              # FastAPI modular monolith
   app/adapters/      # storage / email / pdf-docx export / tax-gateway providers
   app/seeds/         # default chart of accounts, roles, ISO templates, tax rules (pure data)
   app/modules/       # identity, organization, rbac, platform, accounts, taxation, payroll, operations, documents, superadmin
-  migrations/        # Alembic (fixed chain 0001→0005)
+  migrations/        # Alembic (chain 0001→0006)
 docs/                # specs, plan, api contract, brand assets
 ```
 

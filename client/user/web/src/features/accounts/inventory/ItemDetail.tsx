@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button, Card, ConfirmDialog, DataTable, EmptyState, ErrorState, KeyValue, PageHeader, Skeleton, type ColumnDef } from "@/components/ui";
 import { describeError } from "@/core/api/error-messages";
@@ -14,7 +14,9 @@ import { accDate, humanize, inr, qty } from "../lib/format";
 import { periodLabel } from "../lib/period";
 import { usePeriod } from "../lib/use-period";
 import { useRBar } from "../shell/rbar-context";
+import { AccItemWizard } from "./AccItemWizard";
 import { useDeleteStockItem, useItemMovements, useStockItem } from "./api";
+import { readFields } from "./item-fields";
 
 type Mv = Schemas["StockMovementOut"];
 
@@ -27,11 +29,15 @@ export function ItemDetail({ id }: { id: string }) {
   const mv = useItemMovements(id, p.period.from, p.period.to);
   const del = useDeleteStockItem();
   const [remove, setRemove] = useState(false);
-  useRBar([{ id: "period", combo: "f2", label: "Period", run: () => p.setDialogOpen(true) }, { id: "alter", combo: "ctrl+e", label: "Alter item", href: href(`/inventory/items/${id}/edit`) }], "accounts");
+  const params = useSearchParams();
+  const [editing, setEditing] = useState(params.get("edit") === "1");
+  const closeEdit = () => { setEditing(false); if (params.get("edit")) router.replace(href(`/inventory/items/${id}`), { scroll: false }); };
+  useRBar([{ id: "period", combo: "f2", label: "Period", run: () => p.setDialogOpen(true) }, { id: "alter", combo: "ctrl+e", label: "Alter item", run: () => setEditing(true) }], "accounts");
   if (q.isPending) return <Skeleton className="h-96 w-full" />;
   if (q.isError) return <ErrorState message={describeError(q.error)} onRetry={() => void q.refetch()} />;
   const i = q.data;
-  const cf = i.custom_fields && typeof i.custom_fields === "object" && !Array.isArray(i.custom_fields) ? Object.entries(i.custom_fields as Record<string, unknown>) : [];
+  const specs = readFields(i.custom_fields);
+  const cf = [...specs.defs.map((d) => [d.label, specs.values[d.key]] as const), ...Object.entries(specs.values).filter(([k]) => !specs.defs.some((d) => d.key === k)).map(([k, v]) => [humanize(k), v] as const)];
   const cols: ColumnDef<Mv, unknown>[] = [
     { accessorKey: "date", header: "Date", cell: ({ getValue }) => accDate(getValue() as string) },
     { accessorKey: "voucher_type", header: "Vch type" }, { accessorKey: "voucher_number", header: "Vch no." }, { accessorKey: "godown_name", header: "Godown" },
@@ -47,7 +53,7 @@ export function ItemDetail({ id }: { id: string }) {
         description={`${qty(i.closing_qty)} ${i.uom_primary} · ${inr(i.closing_value)} · ${humanize(i.valuation_method)}`}
         actions={<>
           <Can permission="accounts.inventory_masters" level="FULL"><Button variant="destructive" onClick={() => setRemove(true)}>Delete</Button></Can>
-          <Can permission="accounts.inventory_masters" level="WRITE"><Button asChild variant="primary"><Link href={href(`/inventory/items/${id}/edit`)}>Alter item</Link></Button></Can>
+          <Can permission="accounts.inventory_masters" level="WRITE"><Button variant="primary" onClick={() => setEditing(true)}>Alter item</Button></Can>
         </>} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card padded={false} title={`Movements · ${periodLabel(p.period)}`} actions={<Button size="sm" variant="secondary" onClick={() => p.setDialogOpen(true)}>Period (F2)</Button>}>
@@ -55,7 +61,7 @@ export function ItemDetail({ id }: { id: string }) {
         </Card>
         <div className="flex flex-col gap-4">
           <Card title="Profile">
-            <KeyValue rows={[["SKU", i.sku_code ?? "—"], ["Group", i.stock_group_name ?? "Primary"], ["HSN / GST", `${i.hsn_sac_code ?? "—"} · ${Number(i.gst_rate)}%`],
+            <KeyValue rows={[["SKU", i.sku_code ?? "—"], ["Unit price", `${inr(i.unit_price)} / ${i.uom_primary}`], ["Group", i.stock_group_name ?? "Primary"], ["HSN / GST", `${i.hsn_sac_code ?? "—"} · ${Number(i.gst_rate)}%`],
               ["Units", `${i.uom_primary}${i.uom_alternate ? ` · ${i.uom_alternate} (×${i.uom_conversion_factor})` : ""}`], ["Opening", `${qty(i.opening_qty)} @ ${inr(i.opening_rate)}`],
               ["Reorder level", i.reorder_level ? qty(i.reorder_level) : "—"], ...cf.map(([k, v]) => [k, String(v)] as [string, string])]} />
           </Card>
@@ -70,6 +76,7 @@ export function ItemDetail({ id }: { id: string }) {
       <PeriodDialog open={p.dialogOpen} onOpenChange={p.setDialogOpen} period={p.period} fy={p.fy} onApply={p.setPeriod} />
       <ConfirmDialog open={remove} onOpenChange={setRemove} title={`Delete ${i.name}?`} description="Items with stock movements or BOM usage can’t be deleted." destructive confirmLabel="Delete item"
         loading={del.isPending} onConfirm={async () => { await del.mutateAsync(id); router.push(href("/inventory/items")); }} />
+      {editing ? <AccItemWizard kind={i.target_type === "STANDALONE_PROCESS" ? "process" : "item"} item={i} onClose={closeEdit} /> : null}
     </>
   );
 }

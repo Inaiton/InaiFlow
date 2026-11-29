@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useReducer, useRef, useState } from "react";
 import { ConfirmDialog, PageHeader } from "@/components/ui";
 import { describeError } from "@/core/api/error-messages";
@@ -20,7 +20,7 @@ import { useComputeTax, type Voucher } from "../api";
 import type { Schemas } from "@/core/api/types";
 import { AccountingGrid } from "./AccountingGrid";
 import { defaultPartyBills, toComputeTaxIn, toVoucherIn, validateDraft } from "./build";
-import { draftReducer, emptyDraft } from "./draft";
+import { draftReducer, emptyDraft, type Draft } from "./draft";
 import { draftFromVoucher } from "./from-voucher";
 import { InventoryLines } from "./InventoryLines";
 import { InvoiceHeader } from "./InvoiceHeader";
@@ -31,6 +31,15 @@ import { VoucherFooter } from "./VoucherFooter";
 import { VoucherHead, expectedNumber } from "./VoucherHead";
 import { useVoucherSave } from "./useVoucherSave";
 
+/** `?item=&qty=` (e.g. from a production run): the component becomes the first stock line. */
+function prefill(d: Draft, kind: VoucherKind, item: string | null, qty: string | null): Draft {
+  if (!item) return d;
+  const q = qty && /^\d+(\.\d{1,4})?$/.test(qty) ? qty : "";
+  if (kind.mode === "invoice") return { ...d, items: d.items.map((r, i) => (i === 0 ? { ...r, stock_item_id: item, qty: q } : r)) };
+  if (kind.mode === "inventory") return { ...d, inv: d.inv.map((r, i) => (i === 0 ? { ...r, stock_item_id: item, qty: q } : r)) };
+  return d;
+}
+
 type Create = { kind: "ledger" | "item"; name: string; target: { row?: string; field?: "party" | "ledger"; inv?: boolean } } | null;
 
 /** Bill-style, keyboard-first voucher entry for every base type (design: Acc-Voucher, Acc-V-*). */
@@ -40,8 +49,9 @@ export function VoucherEntry({ kind, types, voucher }: { kind: VoucherKind; type
   const href = useAccHref();
   const { context } = useOrg();
   const inv = useInventoryDefaults(kind);
+  const params = useSearchParams();
   const [draft, dispatch] = useReducer(draftReducer, null, () =>
-    voucher ? draftFromVoucher(voucher, kind) : emptyDraft(kind.base, types[0]?.id ?? "", todayIso(), inv.godownId));
+    voucher ? draftFromVoucher(voucher, kind) : prefill(emptyDraft(kind.base, types[0]?.id ?? "", todayIso(), inv.godownId), kind, params.get("item"), params.get("qty")));
   const [file, setFile] = useState<File | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [create, setCreate] = useState<Create>(null);

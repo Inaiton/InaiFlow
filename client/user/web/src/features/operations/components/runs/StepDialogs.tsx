@@ -7,6 +7,7 @@ import { formatQty } from "@/core/money";
 import { useReopenStep, useSkipStep, useSucceedStep } from "../../api/runs";
 import type { WorkflowNode } from "../../lib/graph";
 import { StepEntryForm, type EntryMode } from "./StepEntryForm";
+import { uuid } from "@/lib/uuid";
 
 type Step = Schemas["StepOut"];
 export type StepDialog = { kind: "entry"; mode: EntryMode } | { kind: "skip" } | { kind: "succeed" } | { kind: "reopen" } | null;
@@ -15,8 +16,8 @@ export function StepDialogs({ runId, step, node, dialog, onClose }: { runId: str
   const skip = useSkipStep(runId);
   const succeed = useSucceedStep(runId);
   const reopen = useReopenStep(runId);
-  const [skipKey] = useState(() => crypto.randomUUID());
-  const [okKey] = useState(() => crypto.randomUUID());
+  const [skipKey] = useState(() => uuid());
+  const [okKey] = useState(() => uuid());
   return (
     <>
       <Dialog open={dialog?.kind === "entry"} onOpenChange={(o) => !o && onClose()}>

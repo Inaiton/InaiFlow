@@ -85,6 +85,18 @@ export function useRunReasonAction(runId: string, action: RunReasonAction) {
 
 type StepVars<B> = { stepId: string; body: B; key: string };
 
+/** Correct a recorded step; the server re-flows the change through every later step. */
+export function useEditStep(runId: string) {
+  const { api } = useOrg();
+  const inv = useOpsInvalidate();
+  return useMutation({
+    mutationFn: ({ stepId, body }: { stepId: string; body: Schemas["StepEditIn"] }) =>
+      unwrap(api.PUT("/api/v1/operations/runs/{run_id}/steps/{step_id}/entry", { params: { ...H, path: { run_id: runId, step_id: stepId } }, body })),
+    onSuccess: () => inv({ accounts: true }),
+    meta: { silentError: true },
+  });
+}
+
 export function useExecuteStep(runId: string) {
   const { api } = useOrg();
   const inv = useOpsInvalidate();

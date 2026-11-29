@@ -23,9 +23,10 @@ def step(run: dict, node_id: str) -> dict:
 
 
 async def published_workflow(client, actor):  # noqa: ANN001,ANN201
-    r = await client.post(
-        f"{API}/operations/workflows", headers=actor.headers, json={"name": unique("WF"), "graph_definition": GRAPH}
-    )
+    item = (await sql("INSERT INTO stock_items (org_id, name) VALUES (:o, :n) RETURNING id",
+                      o=actor.org_id, n=unique("Item ")))[0][0]  # fmt: skip
+    r = await client.post(f"{API}/operations/workflows", headers=actor.headers,
+                          json={"stock_item_id": str(item), "graph_definition": GRAPH})  # fmt: skip
     return (await client.post(f"{API}/operations/workflows/{r.json()['id']}/publish", headers=actor.headers)).json()
 
 

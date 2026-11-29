@@ -1,5 +1,5 @@
 import {
-  BookOpen, Building2, ChartColumn, CirclePlay, CreditCard, FileText, Folder, History, House, IdCard, KeyRound,
+  BookOpen, Building2, ChartColumn, CreditCard, FileText, Folder, History, House, IdCard, KeyRound,
   Landmark, Layers, LayoutDashboard, Package, PenLine, Receipt, ScanLine, ShieldCheck, Users, Wallet, Workflow, Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -52,10 +52,9 @@ export const NAV: NavModule[] = [
   {
     key: "operations", label: "Operations", icon: Workflow, color: "#4F46E5", href: "/operations", moduleFlag: "operations",
     items: [
-      { key: "overview", label: "Overview", href: "/operations", icon: LayoutDashboard, perms: ["operations.dashboard"] },
-      { key: "items", label: "Items & processes", href: "/operations/items", icon: Package, perms: ["operations.items"] },
-      { key: "workflows", label: "Workflow studio", href: "/operations/workflows", icon: Workflow, perms: ["operations.workflows"] },
-      { key: "runs", label: "Period runs", href: "/operations/runs", icon: CirclePlay, perms: ["operations.runs_execution"] },
+      { key: "overview", label: "Overview", href: "/operations", icon: LayoutDashboard, perms: ["operations.dashboard", "operations.runs_execution"], match: ["/operations/runs"] },
+      { key: "items", label: "Items & processes", href: "/operations/items", icon: Package, perms: ["operations.items", "operations.workflows"], match: ["/operations/workflows"] },
+      { key: "tools", label: "Tools management", href: "/operations/tools", icon: Wrench, perms: ["operations.iso_compliance"] },
       { key: "iso", label: "ISO compliance", href: "/operations/iso-compliance", icon: ShieldCheck, perms: ["operations.iso_compliance"] },
     ],
   },

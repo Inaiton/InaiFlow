@@ -5693,6 +5693,15 @@
             }
           },
           {
+            "name": "stock_item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -11457,10 +11466,10 @@
         ]
       }
     },
-    "/api/v1/operations/workflows/{workflow_id}/new-version": {
+    "/api/v1/operations/workflows/{workflow_id}/revise": {
       "post": {
-        "operationId": "post_operations_workflows_by_workflow_id_new_version",
-        "summary": "POST /operations/workflows/{workflow_id}/new-version",
+        "operationId": "post_operations_workflows_by_workflow_id_revise",
+        "summary": "POST /operations/workflows/{workflow_id}/revise",
         "tags": [
           "operations"
         ],
@@ -11516,12 +11525,22 @@
             }
           }
         },
-        "x-permission": "operations.workflows:WRITE",
+        "x-permission": "operations.workflows:FULL",
         "security": [
           {
             "userBearer": []
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowReviseIn"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/operations/workflows/{workflow_id}/versions": {
@@ -12247,6 +12266,92 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/StepExecuteIn"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/runs/{run_id}/steps/{step_id}/entry": {
+      "put": {
+        "operationId": "put_operations_runs_by_run_id_steps_by_step_id_entry",
+        "summary": "PUT /operations/runs/{run_id}/steps/{step_id}/entry",
+        "tags": [
+          "operations"
+        ],
+        "x-auth": "org",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepExecuteOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-permission": "operations.runs_execution:WRITE",
+        "security": [
+          {
+            "userBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepEditIn"
               }
             }
           }
@@ -21631,6 +21736,11 @@
             "pattern": "^-?\\d+(\\.\\d{1,4})?$",
             "format": "decimal"
           },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "format": "decimal"
+          },
           "reorder_level": {
             "anyOf": [
               {
@@ -21691,6 +21801,7 @@
           "gst_rate",
           "opening_qty",
           "opening_rate",
+          "unit_price",
           "reorder_level",
           "diagram_url",
           "custom_fields",
@@ -21779,6 +21890,11 @@
             "format": "decimal"
           },
           "opening_rate": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "format": "decimal"
+          },
+          "unit_price": {
             "type": "string",
             "pattern": "^-?\\d+(\\.\\d{1,4})?$",
             "format": "decimal"
@@ -26319,6 +26435,15 @@
           "version": {
             "type": "integer"
           },
+          "revision": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "is_live": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string"
           },
@@ -26382,6 +26507,9 @@
           "name",
           "description",
           "version",
+          "revision",
+          "label",
+          "is_live",
           "status",
           "stock_item_id",
           "stock_item_name",
@@ -26418,6 +26546,15 @@
           },
           "version": {
             "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "is_live": {
+            "type": "boolean"
           },
           "status": {
             "type": "string"
@@ -26488,6 +26625,9 @@
           "name",
           "description",
           "version",
+          "revision",
+          "label",
+          "is_live",
           "status",
           "stock_item_id",
           "stock_item_name",
@@ -26503,24 +26643,14 @@
       "WorkflowIn": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
+          "stock_item_id": {
+            "type": "string",
+            "format": "uuid"
           },
           "description": {
             "anyOf": [
               {
                 "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stock_item_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
               },
               {
                 "type": "null"
@@ -26556,34 +26686,31 @@
                 "type": "null"
               }
             ]
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "name"
-        ]
-      },
-      "WorkflowUpdateIn": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
           },
-          "description": {
+          "copy_from_workflow_id": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
               }
             ]
-          },
-          "stock_item_id": {
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "stock_item_id"
+        ]
+      },
+      "WorkflowUpdateIn": {
+        "type": "object",
+        "properties": {
+          "description": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -26605,6 +26732,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "WorkflowReviseIn": {
+        "type": "object",
+        "properties": {
+          "graph_definition": {
+            "$ref": "#/components/schemas/WorkflowGraph"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "graph_definition"
+        ]
       },
       "ValidationIssue": {
         "type": "object",
@@ -26852,6 +26991,11 @@
             "pattern": "^-?\\d+(\\.\\d{1,4})?$",
             "format": "decimal"
           },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "format": "decimal"
+          },
           "reorder_level": {
             "anyOf": [
               {
@@ -26918,6 +27062,7 @@
           "gst_rate",
           "opening_qty",
           "opening_rate",
+          "unit_price",
           "reorder_level",
           "diagram_url",
           "custom_fields",
@@ -27933,6 +28078,78 @@
           "closed_by_name",
           "closed_at",
           "created_at"
+        ]
+      },
+      "StepEditIn": {
+        "type": "object",
+        "properties": {
+          "accepted_qty": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "format": "decimal"
+          },
+          "rejected_qty": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "format": "decimal"
+          },
+          "rework_qty": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "format": "decimal"
+          },
+          "measurements": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defect_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "accepted_qty",
+          "rejected_qty"
         ]
       },
       "StepExecuteOut": {

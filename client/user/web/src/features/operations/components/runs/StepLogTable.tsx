@@ -9,8 +9,8 @@ import { StepStatusBadge } from "../shared/status";
 
 type Step = Schemas["StepOut"];
 
-const cols: ColumnDef<Step, unknown>[] = [
-  { header: "#", cell: ({ row }) => row.original.sequence + 1 },
+const cols = (numbers: Map<string, string>): ColumnDef<Step, unknown>[] => [
+  { header: "#", cell: ({ row }) => <span className="tabular font-semibold text-fg">{numbers.get(row.original.node_id) ?? row.original.sequence + 1}</span> },
   { header: "Step", accessorKey: "step_name", cell: ({ row }) => <span className="font-medium text-fg">{row.original.step_name}</span> },
   { header: "Shape", cell: ({ row }) => SHAPE_LABEL[row.original.node_shape] },
   { header: "Status", cell: ({ row }) => <StepStatusBadge status={row.original.status} /> },
@@ -22,6 +22,8 @@ const cols: ColumnDef<Step, unknown>[] = [
 ];
 
 /** Timestamps, counts and sign-offs — goes into the dossier. */
-export function StepLogTable({ steps, onPick }: { steps: Step[]; onPick: (s: Step) => void }) {
-  return <DataTable aria-label="Step log" columns={cols} data={[...steps].sort((a, b) => a.sequence - b.sequence)} getRowId={(s) => s.id} onRowClick={onPick} minWidth={760} />;
+export function StepLogTable({ steps, numbers, onPick }: { steps: Step[]; numbers: Map<string, string>; onPick: (s: Step) => void }) {
+  const order = [...numbers.keys()];
+  const rank = (s: Step) => { const i = order.indexOf(s.node_id); return i < 0 ? 1e6 + s.sequence : i; };
+  return <DataTable aria-label="Step log" columns={cols(numbers)} data={[...steps].sort((a, b) => rank(a) - rank(b))} getRowId={(s) => s.id} onRowClick={onPick} minWidth={760} />;
 }

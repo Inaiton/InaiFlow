@@ -5,8 +5,9 @@ import { Button, Combobox, DatePicker, DecimalInput, Dialog, DialogContent, Fiel
 import type { Schemas } from "@/core/api/types";
 import { todayIso } from "@/core/dates";
 import { formatMoney, isZero } from "@/core/money";
-import { useLedgerLookup, useVoucherLookup } from "../../api/lookups";
-import { useLinkVoucher, usePostToRun } from "../../api/runs";
+import { useLedgerLookup } from "../../api/lookups";
+import { usePostToRun } from "../../api/runs";
+import { uuid } from "@/lib/uuid";
 
 type Run = Schemas["RunOut"];
 type DialogProps = { open: boolean; onOpenChange: (o: boolean) => void; run: Run };
@@ -32,7 +33,7 @@ function StepSelect({ run, value, onChange }: { run: Run; value: string; onChang
 /** Post a direct expense (Dr) or credit (Cr) from the run page → balanced voucher in Accounts (design Ops-Run-DrCr). */
 export function PostingDialog({ open, onOpenChange, run }: DialogProps) {
   const post = usePostToRun(run.id);
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => uuid());
   const [type, setType] = useState<"DR" | "CR">("DR");
   const [amount, setAmount] = useState<string | null>(null);
   const [ledger, setLedger] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function PostingDialog({ open, onOpenChange, run }: DialogProps) {
   const ready = Boolean(amount && !isZero(amount) && ledger && contra && ledger !== contra && date);
   const submit = async () => {
     await post.mutateAsync({ key, body: { entry_type: type, amount: amount!, ledger_id: ledger!, contra_ledger_id: contra!, voucher_date: date, narration: narration || null, step_id: stepId || null } });
-    setKey(crypto.randomUUID());
+    setKey(uuid());
     setAmount(null);
     setNarration("");
     onOpenChange(false);
@@ -67,34 +68,6 @@ export function PostingDialog({ open, onOpenChange, run }: DialogProps) {
             <Field label="Step"><StepSelect run={run} value={stepId} onChange={setStepId} /></Field>
             <Field label="Narration"><Input value={narration} onChange={(e) => setNarration(e.target.value)} /></Field>
           </FieldRow>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Link an existing purchase / job-work / sales voucher to the run or one of its steps (design Ops-Run-LinkVoucher). */
-export function LinkVoucherDialog({ open, onOpenChange, run }: DialogProps) {
-  const link = useLinkVoucher(run.id);
-  const [q, setQ] = useState("");
-  const vouchers = useVoucherLookup(q, open);
-  const [voucherId, setVoucherId] = useState<string | null>(null);
-  const [stepId, setStepId] = useState("");
-  const submit = async () => {
-    await link.mutateAsync({ voucher_id: voucherId!, step_id: stepId || null });
-    setVoucherId(null);
-    onOpenChange(false);
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Link a voucher" description="Search vouchers already entered in Accounts."
-        footer={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" disabled={!voucherId} loading={link.isPending} onClick={() => void submit()}>Link voucher</Button></>}>
-        <div className="flex flex-col gap-3.5">
-          <Field label="Voucher" required>
-            <Combobox value={voucherId} onValueChange={setVoucherId} onSearch={setQ} loading={vouchers.isFetching && !vouchers.data} placeholder="Search by number or party"
-              options={(vouchers.data?.items ?? []).map((v) => ({ value: v.id, label: `${v.voucher_type_name} ${v.voucher_number} · ${formatMoney(v.total_amount)}`, hint: `${v.party_name ?? "—"} · ${v.voucher_date}${v.linked_period_run_id ? " · already linked to a run" : ""}` }))} />
-          </Field>
-          <Field label="Step"><StepSelect run={run} value={stepId} onChange={setStepId} /></Field>
         </div>
       </DialogContent>
     </Dialog>

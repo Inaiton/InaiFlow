@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-const SERVER_URL = (process.env.SERVER_URL ?? "http://localhost:8000").replace(/\/$/, "");
+const SERVER_URL = (process.env.SERVER_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 const isDev = process.env.NODE_ENV !== "production";
 
 const csp = [
@@ -29,6 +29,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: { optimizePackageImports: ["lucide-react", "radix-ui", "date-fns"] },
   reactStrictMode: true,
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${SERVER_URL}/api/v1/:path*` }];

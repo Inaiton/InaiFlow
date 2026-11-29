@@ -15,12 +15,14 @@ interface DialogContentProps extends Omit<React.ComponentProps<typeof DialogPrim
   footer?: ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
   hideClose?: boolean;
+  /** Rendered in the header row between the title and the close button (e.g. wizard progress). */
+  headerExtra?: ReactNode;
 }
 
 const SIZES = { sm: "max-w-[420px]", md: "max-w-[560px]", lg: "max-w-[720px]", xl: "max-w-[960px]" };
 
 /** Modal panel matching the design `modal()` (title, sub, body, sticky footer). */
-export function DialogContent({ title, description, footer, size = "md", hideClose, className, children, ...props }: DialogContentProps) {
+export function DialogContent({ title, description, footer, size = "md", hideClose, headerExtra, className, children, ...props }: DialogContentProps) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-fg/40 backdrop-blur-[1px] animate-fade-in" />
@@ -41,6 +43,7 @@ export function DialogContent({ title, description, footer, size = "md", hideClo
               <DialogPrimitive.Description className="sr-only">{typeof title === "string" ? title : "Dialog"}</DialogPrimitive.Description>
             )}
           </div>
+          {headerExtra}
           {hideClose ? null : (
             <DialogPrimitive.Close className="grid size-8 place-items-center rounded-lg text-fg-muted hover:bg-subtle" aria-label="Close">
               <X className="size-4" />
