@@ -1,6 +1,6 @@
 import {
   BookOpen, Building2, ChartColumn, CreditCard, FileText, Folder, History, House, IdCard, KeyRound,
-  Landmark, Layers, LayoutDashboard, Package, PenLine, Receipt, ScanLine, ShieldCheck, Users, Wallet, Workflow, Wrench,
+  Landmark, Layers, LayoutDashboard, Package, Receipt, ShieldCheck, Users, Wallet, Workflow, Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -61,9 +61,8 @@ export const NAV: NavModule[] = [
   {
     key: "documents", label: "Documents", icon: Folder, color: "#0BA5EC", href: "/documents", moduleFlag: "documents",
     items: [
-      { key: "explorer", label: "Explorer", href: "/documents", icon: Folder, perms: ["documents.explorer"] },
-      { key: "editor", label: "Inspection reports", href: "/documents/editor", icon: PenLine, perms: ["documents.editor"], match: ["/documents/reports"] },
-      { key: "scan", label: "Scanner", href: "/documents/scan", icon: ScanLine, perms: ["documents.capture_upload"] },
+      // reports (editor/review), the scanner and report creation open from the explorer and operations
+      { key: "explorer", label: "Explorer", href: "/documents", icon: Folder, perms: ["documents.explorer"], match: ["/documents/editor", "/documents/reports", "/documents/scan"] },
       { key: "templates", label: "Templates", href: "/documents/templates", icon: Layers, perms: ["documents.templates"] },
     ],
   },

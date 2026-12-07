@@ -161,21 +161,25 @@ class TemplateOut(OutModel):
     name: str
     description: str | None
     is_system_default: bool
+    folder_id: uuid.UUID | None
     content_schema: Any
     created_by_name: str | None
     created_at: datetime
+    updated_at: datetime
 
 
 class TemplateIn(InModel):
     template_type: str
     name: str = Field(min_length=1, max_length=200)
     description: str | None = None
+    folder_id: uuid.UUID | None = None
     content_schema: Any
 
 
 class TemplateUpdateIn(InModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
+    folder_id: uuid.UUID | None = None
     content_schema: Any | None = None
 
 

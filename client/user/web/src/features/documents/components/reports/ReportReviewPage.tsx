@@ -13,6 +13,7 @@ import { normalizeBlocks, qcRows, signatureRoles } from "../../lib/blocks";
 import { saveBlob } from "../../lib/transfer";
 import { useDocsPath } from "../../paths";
 import { ApprovalPanel } from "../approval/ApprovalPanel";
+import { docSigners } from "../blocks/PageFrame";
 import { BlockView } from "../blocks/BlockView";
 import { ReportSteps } from "./ReportSteps";
 
@@ -57,7 +58,7 @@ export function ReportReviewPage({ docId }: { docId: string }) {
         </>} />
       <ReportSteps current={2} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <BlockView blocks={blocks} stamps={stamps} />
+        <BlockView blocks={blocks} stamps={stamps} date={x.created_at} signers={docSigners(x)} />
         <div className="flex flex-col gap-4">
           <Card title="Quick check">
             <ul className="m-0 flex list-none flex-col gap-2 p-0">

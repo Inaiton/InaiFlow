@@ -111,6 +111,7 @@ class OrgContextOut(OutModel):
     enabled_modules: dict[str, bool]
     current_fy: FyOut
     books_beginning_from: date
+    letterhead: list[str]
     impersonation: ImpersonationInfo | None
 
 

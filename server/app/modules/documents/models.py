@@ -57,6 +57,7 @@ class DocTemplate(Base):
     description: Mapped[str | None] = textcol()
     system_key: Mapped[str | None] = string(100)  # platform config key it was seeded from
     is_system_default: Mapped[bool] = flag(False)
+    folder_id: Mapped[uuid.UUID | None] = fk("doc_folders.id", ondelete="SET NULL")  # under the TEMPLATES root
     content_schema: Mapped[Any] = jsonb(nullable=False)
     created_by: Mapped[uuid.UUID | None] = fk("users.id")
     created_at: Mapped[datetime] = ts_now()

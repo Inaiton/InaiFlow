@@ -8,7 +8,7 @@ import { FolderPickerDialog } from "./FolderPickerDialog";
 export type FolderDialog = "new" | "rename" | "move" | "delete" | null;
 
 /** New / rename / move / delete folder. System-locked folders never reach rename/move/delete (buttons disabled). */
-export function FolderDialogs({ dialog, folder, onClose, onDeleted }: { dialog: FolderDialog; folder: FolderOut | null; onClose: () => void; onDeleted: () => void }) {
+export function FolderDialogs({ dialog, folder, onClose, onDeleted, root = null }: { dialog: FolderDialog; folder: FolderOut | null; onClose: () => void; onDeleted: () => void; root?: FolderOut | null }) {
   const create = useCreateFolder();
   const update = useUpdateFolder();
   const del = useDeleteFolder();
@@ -23,7 +23,7 @@ export function FolderDialogs({ dialog, folder, onClose, onDeleted }: { dialog: 
           onSave={async (name) => { await update.mutateAsync({ id: folder.id, body: { name } }); onClose(); }} />
       ) : null}
       <FolderPickerDialog open={dialog === "move" && Boolean(folder)} onOpenChange={(o) => !o && onClose()} title={`Move “${folder?.name ?? ""}” to…`} confirmLabel="Move here"
-        disabledIds={folder ? [folder.id] : []} loading={update.isPending}
+        disabledIds={folder ? [folder.id] : []} loading={update.isPending} root={root}
         onPick={async (to) => { if (folder) await update.mutateAsync({ id: folder.id, body: { parent_folder_id: to.id } }); onClose(); }} />
       <ConfirmDialog open={dialog === "delete" && Boolean(folder)} onOpenChange={(o) => !o && onClose()} title={`Delete “${folder?.name ?? ""}”?`}
         description="Only empty folders can be deleted." destructive confirmLabel="Delete folder" loading={del.isPending}

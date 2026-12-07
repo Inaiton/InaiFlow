@@ -32,7 +32,7 @@ export function DocumentGrid({ folders, docs, view, onFolder, onDoc }: { folders
           <li key={d.id}><button type="button" onClick={() => onDoc(d)} className="flex w-full items-center gap-3 border-b border-line px-2 py-2 text-left text-[13px] hover:bg-canvas">
             <DocIcon mime={d.file_mime_type} />
             <span className="flex min-w-0 flex-1 flex-col"><span className="truncate font-medium text-fg">{d.title}</span><span className="truncate text-xs text-fg-muted">{d.iso_doc_number ? `${d.iso_doc_number} · ` : ""}Rev {d.revision_no} · {d.prepared_by_name}</span></span>
-            <span className="text-xs text-fg-muted">{formatDate(d.updated_at)}</span>
+            <span className="text-xs text-fg-muted max-sm:hidden">{formatDate(d.updated_at)}</span>
             <StatusBadge status={d.approval_status} />
           </button></li>
         ))}

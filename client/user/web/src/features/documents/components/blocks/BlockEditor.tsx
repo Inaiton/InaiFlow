@@ -7,7 +7,7 @@ import { BLOCK_LABELS, emptyBlock, type BlockAction, type BlockType, type Report
 import { ChecklistEditor, HeadingEditor, ImageEditor, KvEditor, ParagraphEditor, SignatureEditor, type EditorProps } from "./SimpleBlockEditors";
 import { QcTableEditor, TableEditor } from "./TableBlockEditors";
 
-const EDITORS: Partial<Record<string, (p: EditorProps) => React.ReactNode>> = {
+export const EDITORS: Partial<Record<string, (p: EditorProps) => React.ReactNode>> = {
   heading: HeadingEditor, paragraph: ParagraphEditor, kv: KvEditor, table: TableEditor, qc_table: QcTableEditor,
   checklist: ChecklistEditor, signature: SignatureEditor, image: ImageEditor,
 };

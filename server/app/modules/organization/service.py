@@ -36,6 +36,7 @@ from app.modules.documents import interface as documents
 from app.modules.identity import interface as identity
 from app.modules.operations import interface as operations
 from app.modules.organization import repository as repo
+from app.modules.organization.interface import letterhead_lines
 from app.modules.organization.models import Organization, OrgBranch, OrgInvitationOrRequest, OrgMembership
 from app.modules.organization.schemas import (
     BillingOut,
@@ -331,7 +332,8 @@ async def org_context(db: AsyncSession, ctx: TenantContext) -> OrgContextOut:
                          permissions={k: ctx.level(k) for k in ALL_PERMISSION_KEYS},
                          enabled_modules=limits["enabled_modules"],
                          current_fy=FyOut(label=fy.label, start=fy.start, end=fy.end),
-                         books_beginning_from=org.books_beginning_from, impersonation=imp)  # fmt: skip
+                         books_beginning_from=org.books_beginning_from, letterhead=letterhead_lines(org),
+                         impersonation=imp)  # fmt: skip
 
 
 async def _org_out(org: Organization) -> OrgOut:

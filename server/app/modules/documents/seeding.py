@@ -21,6 +21,7 @@ from app.modules.organization import interface as organization
 from app.modules.platform.interface import get_config, list_configs
 from app.seeds.folder_templates import DEFAULT_MONTHLY_RULE
 
+TEMPLATES_KIND = "TEMPLATES"  # root folder of the templates page
 MONTH_KINDS = {"BILLS": "bills_id", "OPERATIONS": "operations_id", "PAYROLL": "payroll_id"}
 
 

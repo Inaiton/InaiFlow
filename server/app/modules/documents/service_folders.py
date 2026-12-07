@@ -26,9 +26,10 @@ from app.modules.documents.core import (
     walker,
 )
 from app.modules.documents.folders_rules import validate_folder_name, would_create_cycle
-from app.modules.documents.models import DocFolder, Document
+from app.modules.documents.models import DocFolder, DocTemplate, Document
 from app.modules.documents.schemas import EnsureMonthIn, FolderIn, FolderOut, FolderUpdateIn
-from app.modules.documents.seeding import ensure_month_folders
+from app.modules.documents.seeding import TEMPLATES_KIND, ensure_month_folders
+from app.modules.documents.seeding import _get_or_create as get_or_create_folder
 
 CAPTURE = "documents.capture_upload"
 
@@ -63,7 +64,15 @@ async def list_folders(db: AsyncSession, ctx: TenantContext, parent_id: uuid.UUI
         return await folder_outs(db, [f for f in rows if access.is_scope_root(f.id)])
     rows = (await db.execute(_order(select(DocFolder).where(DocFolder.org_id == ctx.org_id,
                                                             DocFolder.parent_folder_id.is_(None))))).scalars()  # fmt: skip
-    return await folder_outs(db, [f for f in rows if access.visible(f.id)])
+    # the TEMPLATES root belongs to the templates page, not the vault explorer
+    return await folder_outs(db, [f for f in rows if access.visible(f.id) and f.system_kind != TEMPLATES_KIND])
+
+
+async def templates_root(db: AsyncSession, ctx: TenantContext) -> FolderOut:
+    fid, created = await get_or_create_folder(db, ctx, None, "Templates", kind=TEMPLATES_KIND)
+    if created:
+        await write_audit(db, ctx, "DOCUMENTS", "CREATE", "doc_folder", fid, after={"system_kind": TEMPLATES_KIND})
+    return await get_folder_out(db, ctx, fid)
 
 
 async def get_folder_out(db: AsyncSession, ctx: TenantContext, folder_id: uuid.UUID) -> FolderOut:
@@ -133,7 +142,8 @@ async def delete_folder(db: AsyncSession, ctx: TenantContext, folder_id: uuid.UU
         raise FolderLockedError()
     has_child = (await db.execute(select(DocFolder.id).where(DocFolder.parent_folder_id == f.id).limit(1))).first()
     has_doc = (await db.execute(select(Document.id).where(Document.folder_id == f.id).limit(1))).first()
-    if has_child or has_doc:
+    has_tpl = (await db.execute(select(DocTemplate.id).where(DocTemplate.folder_id == f.id).limit(1))).first()
+    if has_child or has_doc or has_tpl:
         raise FolderNotEmptyError()
     before = f.to_dict()
     await db.delete(f)

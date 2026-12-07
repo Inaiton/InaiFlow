@@ -35,15 +35,15 @@ export function RunActions({ run }: { run: Run }) {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button loading={dossier.isPending}><Download /> Dossier</Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button className="w-full" loading={dossier.isPending}><Download /> Download</Button></DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuItem onSelect={() => void download("pdf")}>Download PDF</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void download("docx")}>Download Word (.docx)</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {run.status === "PLANNED" && canRun ? <Button variant="primary" loading={start.isPending} onClick={() => start.mutate()}><Play /> Start run</Button> : null}
+      {run.status === "PLANNED" && canRun ? <Button className="w-full" variant="primary" loading={start.isPending} onClick={() => start.mutate()}><Play /> Start run</Button> : null}
       {run.status === "IN_PROGRESS" && canFull ? (
-        <Button variant={allDone ? "primary" : "secondary"} onClick={() => setDlg("complete")}>Close run</Button>
+        <Button className="w-full" variant={allDone ? "primary" : "secondary"} onClick={() => setDlg("complete")}>Close run</Button>
       ) : null}
       <ConfirmDialog open={dlg === "complete"} onOpenChange={(o) => !o && setDlg(null)} title="Close the run and post costing?"
         description="Posts the Manufacturing Journal (raw material consumed, finished goods at unit cost, scrap) and freezes the unit cost. Every reachable step must be done."

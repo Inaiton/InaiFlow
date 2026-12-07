@@ -185,8 +185,7 @@ async def test_full_run_lifecycle_with_reject_rework_skip_and_succeed(client, ow
 async def test_execution_validations(client, owner):
     wf = await published_workflow(client, owner)
     run = await new_run(client, owner, wf, "10")
-    r = await execute(client, owner, run, "qc", input_qty="1", accepted_qty="1", rejected_qty="0")
-    assert r.status_code == 409 and r.json()["error"]["code"] == "STEP_NOT_ACTIVE"
+    # an entry at a later step now pulls units forward (see test_entry_at_later_step_pulls_units_forward)
     r = await execute(client, owner, run, "start", input_qty="10", accepted_qty="8", rejected_qty="1")
     assert r.status_code == 400 and r.json()["error"]["code"] == "QTY_MISMATCH"
     r = await execute(client, owner, run, "start", input_qty="11", accepted_qty="11", rejected_qty="0")
@@ -538,3 +537,34 @@ async def test_edit_step_reflows_downstream(client, owner):
     r = await client.put(url, headers=owner.headers, json={"accepted_qty": "40", "rejected_qty": "60",
                                                            "override_reason": "Recount"})  # fmt: skip
     assert r.status_code == 200, r.text
+
+
+async def test_entry_at_later_step_pulls_units_forward(client, owner):
+    ids = ["s", "a", "b", "c", "end"]
+    graph = {"nodes": [node("s", "OVAL", "Start"), node("a", "RECTANGLE", "A"), node("b", "RECTANGLE", "B"),
+                       node("c", "RECTANGLE", "C"), node("end", "TERMINATOR", "FG")],
+             "edges": [edge(x, y) for x, y in zip(ids, ids[1:])]}  # fmt: skip
+    item = await stock_item(owner.org_id, rate="10")
+    wf = await published_workflow(client, owner, graph, stock_item_id=str(item))
+    run = await new_run(client, owner, wf, "5000")
+    assert (await execute(client, owner, run, "s", input_qty="5000", accepted_qty="5000", rejected_qty="0")).status_code == 200
+    # partial entry: 500 of 5000 at A, the other 4500 keep waiting there
+    r = await execute(client, owner, run, "a", input_qty="500", accepted_qty="500", rejected_qty="0")
+    assert r.status_code == 200, r.text
+    run = await get_run(client, owner, run)
+    assert step(run, "a")["status"] == "ACTIVE" and step(run, "b")["input_qty"] == "500.00"
+    # entry of 800 at FG (nothing waiting there): 500 come from B, 300 more from A, passing B and C
+    r = await execute(client, owner, run, "end", input_qty="800", accepted_qty="800", rejected_qty="0")
+    assert r.status_code == 200, r.text
+    run = await get_run(client, owner, run)
+    a, b, c, end = (step(run, x) for x in ("a", "b", "c", "end"))
+    assert (a["accepted_qty"], a["status"]) == ("800.00", "ACTIVE")  # 4200 still waiting at A
+    assert (b["input_qty"], b["accepted_qty"], b["status"]) == ("800.00", "800.00", "PASSED")
+    assert (c["input_qty"], c["accepted_qty"]) == ("800.00", "800.00")
+    assert (end["accepted_qty"], run["accepted_qty"]) == ("800.00", "800.00")
+    # can't take more than is waiting anywhere upstream
+    r = await execute(client, owner, run, "end", input_qty="9999", accepted_qty="9999", rejected_qty="0")
+    assert r.status_code == 400 and r.json()["error"]["code"] == "QTY_MISMATCH"
+    # run can't close while units still wait at A
+    r = await client.post(f"{API}/operations/runs/{run['id']}/complete", headers=owner.headers)
+    assert r.status_code in (400, 409)

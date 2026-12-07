@@ -384,6 +384,52 @@ async def _load_for_step(
     return run, steps, step
 
 
+def _pull_forward(
+    ctx: TenantContext, run: PeriodRun, steps: list[PeriodRunStep], step: PeriodRunStep, need: Decimal
+) -> list[PeriodRunStep]:
+    """Entry at a step with fewer units waiting than entered: take the shortfall from the nearest earlier steps that
+    have units waiting, and mark those units as passed through every step in between. Returns the steps touched.
+
+    shortcut: pulled units follow one pass path; sibling parallel branches are not fed. Upgrade if forks need it."""
+    graph = run.graph_snapshot
+    by_node = {s.node_id: s for s in steps}
+    preds: dict[str, list[str]] = {}
+    for e in g.edges_of(graph):
+        if (e.get("branch") or "PASS") in ("PASS", "DEFAULT"):
+            preds.setdefault(e["target"], []).append(e["source"])
+    nxt: dict[str, str] = {}  # upstream node -> next node on its path toward ``step``
+    queue, seen, touched = [step.node_id], {step.node_id}, {}
+    while queue and need > 0:
+        node_id = queue.pop(0)
+        for up in preds.get(node_id, []):
+            if up in seen:
+                continue
+            seen.add(up)
+            nxt[up] = node_id
+            queue.append(up)
+            src = by_node.get(up)
+            avail = pending(src, graph) if src and src.status != "PENDING" else ZERO
+            if avail <= 0:
+                continue
+            take = min(avail, need)
+            path, cur = [], up
+            while cur != step.node_id:
+                path.append(by_node[cur])
+                cur = nxt[cur]
+            if any(x.is_locked for x in path):
+                continue  # a signed-off step can't be passed through silently
+            for i, x in enumerate(path):
+                if i:
+                    x.input_qty = dz(x.input_qty) + take
+                _record(x, ctx, take, ZERO, ZERO)
+                x.branch_taken = x.branch_taken or "PASS"
+                settle_status(x, graph)
+                touched[x.id] = x
+            _receive(step, take)
+            need -= take
+    return list(touched.values())
+
+
 def _assert_executable(ctx: TenantContext, run: PeriodRun, step: PeriodRunStep, override_reason: str | None) -> bool:
     """Returns True when this is a locked-step override."""
     if run.status != "IN_PROGRESS":
@@ -512,8 +558,12 @@ async def execute_step(
     db: AsyncSession, ctx: TenantContext, run_id: uuid.UUID, step_id: uuid.UUID, body: StepExecuteIn
 ) -> StepExecuteOut:
     run, steps, step = await _load_for_step(db, ctx, run_id, step_id)
-    override = _assert_executable(ctx, run, step, body.override_reason)
     a, r, w, inp = body.accepted_qty, body.rejected_qty, body.rework_qty or ZERO, body.input_qty
+    passed_through: list[PeriodRunStep] = []
+    if run.status == "IN_PROGRESS" and inp > pending(step, run.graph_snapshot) and not step.is_locked:
+        before_pull = {s.id: s.to_dict() for s in steps}
+        passed_through = _pull_forward(ctx, run, steps, step, inp - max(pending(step, run.graph_snapshot), ZERO))
+    override = _assert_executable(ctx, run, step, body.override_reason)
     if min(a, r, w) < 0 or inp <= 0:
         raise ValidationFailedError("Quantities must be positive")
     if a + r + w != inp:
@@ -551,6 +601,10 @@ async def execute_step(
         await write_audit(db, ctx, "OPERATIONS", "OVERRIDE", "period_run_step", step.id,
                           before={"is_locked": True}, after={"executed": True}, reason=body.override_reason)  # fmt: skip
     fx = await _route(db, ctx, run, steps, step, a, r, w, body.defect_description)
+    for x in passed_through:
+        await write_audit(db, ctx, "OPERATIONS", "EXECUTE", "period_run_step", x.id, before=before_pull[x.id],
+                          after=x.to_dict(), changed_only=True,
+                          reason=f"Passed through for an entry at {step.step_name}")  # fmt: skip
     await write_audit(db, ctx, "OPERATIONS", "EXECUTE", "period_run_step", step.id, before=before,
                       after=step.to_dict(), changed_only=True)  # fmt: skip
     return await _execute_out(db, ctx, run, step, fx)

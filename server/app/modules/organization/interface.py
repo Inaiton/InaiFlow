@@ -43,6 +43,18 @@ class OrgBrief:
     security_settings: dict[str, Any]
     org_status: str
     owner_user_id: uuid.UUID
+    letterhead: tuple[str, ...] = ()  # company details printed at the top of every report page
+
+
+def letterhead_lines(o: Any) -> list[str]:
+    """Company details for report letterheads: address, phone/email, registrations (empty parts dropped)."""
+    address = ", ".join(x for x in (o.address_line1, o.address_line2, o.city, o.state_name) if x)
+    if o.pincode:
+        address = f"{address} - {o.pincode}" if address else o.pincode
+    contact = " | ".join(x for x in (o.contact_phone and f"Phone: {o.contact_phone}",
+                                     o.contact_email and f"Email: {o.contact_email}") if x)  # fmt: skip
+    regs = " | ".join(f"{k}: {v}" for k, v in (("GSTIN", o.gstin), ("PAN", o.pan), ("CIN/Udyam", o.cin_or_udyam)) if v)
+    return [x for x in (address, contact, regs) if x]
 
 
 async def get_org_brief(db: AsyncSession, org_id: uuid.UUID) -> OrgBrief | None:
@@ -54,7 +66,7 @@ async def get_org_brief(db: AsyncSession, org_id: uuid.UUID) -> OrgBrief | None:
                     o.pan, o.tan, o.gst_reg_type, lines, o.contact_email, o.contact_phone, o.base_currency_code,
                     o.base_currency_symbol, o.fy_begins_from, o.books_beginning_from, o.industry_type,
                     o.logo_storage_key, o.stamp_storage_key, dict(o.accounts_settings or {}),
-                    dict(o.security_settings or {}), o.org_status, o.owner_user_id)  # fmt: skip
+                    dict(o.security_settings or {}), o.org_status, o.owner_user_id, tuple(letterhead_lines(o)))  # fmt: skip
 
 
 async def update_accounts_settings(db: AsyncSession, ctx: TenantContext, settings: dict[str, Any]) -> dict[str, Any]:

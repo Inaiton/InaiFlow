@@ -7,14 +7,17 @@ import { cn } from "@/lib/utils";
 import { useFolders, type FolderOut } from "../../api/folders";
 
 /** Lazy folder tree: each level loads `GET /documents/folders?parent_id=` when expanded. */
-export function FolderTree({ selectedId, onSelect, expandPath = [], disabledIds = [] }: {
+export function FolderTree({ selectedId, onSelect, expandPath = [], disabledIds = [], root = null }: {
   selectedId: string | null; onSelect: (f: FolderOut | null) => void; expandPath?: string[]; disabledIds?: string[];
+  /** Show only this folder's subtree (e.g. the Templates root); the top entry then selects it. */
+  root?: FolderOut | null;
 }) {
-  const roots = useFolders(null);
+  const roots = useFolders(root?.id ?? null);
+  const top = root ? selectedId === root.id || selectedId === null : selectedId === null;
   return (
     <nav aria-label="Folders" className="flex flex-col gap-0.5 text-[13px]">
-      <button type="button" onClick={() => onSelect(null)} className={cn("rounded-lg px-2 py-1.5 text-left font-medium", selectedId === null ? "bg-primary-tint text-primary-text" : "text-fg-2 hover:bg-subtle")}>
-        All folders
+      <button type="button" onClick={() => onSelect(root)} className={cn("rounded-lg px-2 py-1.5 text-left font-medium", top ? "bg-primary-tint text-primary-text" : "text-fg-2 hover:bg-subtle")}>
+        {root?.name ?? "All folders"}
       </button>
       {!roots.data ? <Skeleton className="h-24" /> : (
         <ul role="tree" className="m-0 flex list-none flex-col p-0">

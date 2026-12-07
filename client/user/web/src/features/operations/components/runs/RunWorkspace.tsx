@@ -6,15 +6,13 @@ import { useCallback, useMemo, useState } from "react";
 import { ErrorState, Hint, PageHeader, Segmented, Skeleton } from "@/components/ui";
 import { describeError } from "@/core/api/error-messages";
 import { formatDate } from "@/core/dates";
-import { formatMoney, formatQty } from "@/core/money";
-import { useCan } from "@/core/permissions/Can";
+import { formatQty } from "@/core/money";
 import { useRun } from "../../api/runs";
 import { takenEdges } from "../../lib/graph";
 import { stepLayout } from "../../lib/step-numbers";
 import { useOpsPath } from "../../paths";
 import { OpsPanel } from "../shared/OpsLayout";
-import { RUN_LABEL, RunStatusBadge, periodLabel } from "../shared/status";
-import { RunActions } from "./RunActions";
+import { RunStatusBadge, periodLabel } from "../shared/status";
 import { RunReports } from "./RunReports";
 import { RunSideActions, RunSidePanel } from "./RunSidePanel";
 import { StepCard } from "./StepCard";
@@ -25,11 +23,10 @@ const FlowCanvas = dynamic(() => import("../shared/FlowCanvas"), { ssr: false, l
 
 type View = "flow" | "chart" | "table";
 
-/** /operations/runs/[runId] — totals on top; left: step, reports, steps view; right: vouchers, KPIs, money. */
+/** /operations/runs/[runId] — run header; left: step entry, reports, steps; right: buttons, key details, run details, money. */
 export function RunWorkspace({ runId }: { runId: string }) {
   const p = useOpsPath();
   const run = useRun(runId);
-  const canMoney = useCan("operations.runs_accounting", "READ");
   const [picked, setPicked] = useState<string | null>(null);
   const [view, setView] = useState<View>("flow");
   const r = run.data;
@@ -52,27 +49,15 @@ export function RunWorkspace({ runId }: { runId: string }) {
   const selected = r.steps.find((s) => s.id === picked) ?? active[0] ?? [...r.steps].sort((a, b) => order.indexOf(a.node_id) - order.indexOf(b.node_id))[0];
   const numberOf = (nodeId: string) => layout.numbers.get(nodeId) ?? "";
   const pickNode = (nodeId: string) => setPicked(byNode.get(nodeId)?.id ?? null);
-  const stats: [string, string][] = [
-    ["Planned", formatQty(r.planned_qty)], ["Accepted", formatQty(r.accepted_qty)], ["Rejected", formatQty(r.rejected_qty)], ["Rework", formatQty(r.rework_qty)],
-    ["Yield", r.yield_pct ? `${formatQty(r.yield_pct, 1)}%` : "—"], ...(canMoney ? [["Unit cost", formatMoney(r.computed_unit_cost)] as [string, string]] : []),
-  ];
-
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
         crumbs={[{ label: "Operations", href: p() }, { label: "Period runs", href: p("/runs") }, { label: r.run_title }]}
-        title={<span className="flex flex-wrap items-center gap-2">{r.run_title} <RunStatusBadge status={r.status} /></span>}
-        description={`${r.stock_item_name ?? r.workflow_name} · ${periodLabel(r.period_month)} · ${r.started_at ? `started ${formatDate(r.started_at)}` : RUN_LABEL[r.status]} · workflow ${r.workflow_name}`}
-        actions={<RunActions run={r} />}
+        className="items-center rounded-2xl border border-line bg-surface px-5 py-4"
+        title={r.run_title}
+        description={`${r.stock_item_name ?? "No component"} · ${periodLabel(r.period_month)} · planned ${formatQty(r.planned_qty)} · workflow ${r.workflow_name}${r.started_at ? ` · started ${formatDate(r.started_at)}` : ""}`}
+        actions={<RunStatusBadge status={r.status} />}
       />
-      <section aria-label="Run totals" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        {stats.map(([k, v]) => (
-          <div key={k} className="rounded-xl bg-muted-surface px-3 py-2">
-            <div className="text-[11.5px] text-fg-muted">{k}</div>
-            <div className="tabular text-lg font-semibold text-ink">{v}</div>
-          </div>
-        ))}
-      </section>
       {r.status === "QC_HOLD" && r.hold_reason ? <Hint tone="warning" title="On QC hold">{r.hold_reason}</Hint> : null}
       {r.status === "CANCELLED" && r.cancel_reason ? <Hint tone="danger" title="Cancelled">{r.cancel_reason}</Hint> : null}
 
@@ -81,7 +66,7 @@ export function RunWorkspace({ runId }: { runId: string }) {
         <RunSideActions run={r} className="lg:col-start-2 lg:row-start-1" />
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <div className="rounded-2xl border border-line bg-surface px-4 py-4">
-            {selected ? <StepCard key={selected.id} run={r} step={selected} graph={graph} number={numberOf(selected.node_id)} numberOf={numberOf} /> : <p className="m-0 text-fg-muted">No steps.</p>}
+            {selected ? <StepCard key={selected.id} run={r} step={selected} graph={graph} number={numberOf(selected.node_id)} /> : <p className="m-0 text-fg-muted">No steps.</p>}
           </div>
           <RunReports run={r} step={selected} number={selected ? numberOf(selected.node_id) : ""} />
           <OpsPanel icon={GitBranch} tone="violet" title="Steps" description="Click a step to open it · numbers run from start to finish, parallel steps get .1, .2"

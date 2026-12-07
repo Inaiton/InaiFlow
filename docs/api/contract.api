@@ -105,7 +105,7 @@ GET    /organizations/check-slug      | user | slug:str | - | 200 OkOut
 # ------------------------------------------------------------------ organization (tenant)
 model FyOut { label: str  start: date  end: date }
 model ImpersonationInfo { admin_name: str  mode: str  expires_at: datetime }
-model OrgContextOut { org_id: uuid  legal_name: str  mailing_name: str | null  workspace_slug: str  logo_url: str | null  state_code: str  base_currency_code: str  base_currency_symbol: str  role_code: str  role_name: str  is_external: bool  is_owner: bool  permissions: map<Level>  enabled_modules: map<bool>  current_fy: FyOut  books_beginning_from: date  impersonation: ImpersonationInfo | null }
+model OrgContextOut { org_id: uuid  legal_name: str  mailing_name: str | null  workspace_slug: str  logo_url: str | null  state_code: str  base_currency_code: str  base_currency_symbol: str  role_code: str  role_name: str  is_external: bool  is_owner: bool  permissions: map<Level>  enabled_modules: map<bool>  current_fy: FyOut  books_beginning_from: date  letterhead: str[]  impersonation: ImpersonationInfo | null }
 model OrgOut { id: uuid  workspace_slug: str  public_join_code: str  legal_name: str  mailing_name: str | null  address_line1: str  address_line2: str | null  city: str  state_code: str  state_name: str  pincode: str  country: str  base_currency_code: str  base_currency_symbol: str  fy_begins_from: date  books_beginning_from: date  contact_email: str  contact_phone: str  gst_reg_type: str  gstin: str | null  pan: str | null  tan: str | null  cin_or_udyam: str | null  epf_code: str | null  esic_code: str | null  industry_type: str  iso_standard: str | null  logo_url: str | null  stamp_url: str | null  org_status: str  created_at: datetime }
 model OrgUpdateIn { legal_name?: str  mailing_name?: str | null  address_line1?: str  address_line2?: str | null  city?: str  state_code?: str  pincode?: str  contact_email?: email  contact_phone?: str  gst_reg_type?: str  gstin?: str | null  pan?: str | null  tan?: str | null  cin_or_udyam?: str | null  epf_code?: str | null  esic_code?: str | null  industry_type?: str  iso_standard?: str | null  logo_storage_key?: str | null  stamp_storage_key?: str | null }
 enum OrgFilePurpose = LOGO | STAMP
@@ -508,15 +508,16 @@ model DocUploadIn { folder_id: uuid  title: str  file_name: str  content_type: s
 model DocUploadOut { document: DocumentOut  upload: UploadTicket }
 model CompleteUploadIn { checksum_sha256?: str | null  ocr_text?: str | null }
 model RenderContext { stock_item_id?: uuid | null  period_run_id?: uuid | null  step_id?: uuid | null  voucher_id?: uuid | null }
+# DocCreateIn: with template_id the template is rendered with `context`; without one, `rich_content` {{tokens}} are rendered with `context` when it is given.
 model DocCreateIn { folder_id: uuid  title: str  source_type: str  template_id?: uuid | null  rich_content?: ReportContent | null  context?: RenderContext | null  iso_doc_number?: str | null  linked_period_run_id?: uuid | null  linked_step_id?: uuid | null  linked_stock_item_id?: uuid | null  linked_voucher_id?: uuid | null }
 model DocUpdateIn { title?: str  rich_content?: ReportContent | null  folder_id?: uuid  iso_doc_number?: str | null }
 model TransitionIn { to: ApprovalStatus  comment?: str | null }
 model ReviewIn { comment?: str | null }
 model ReviseIn { file?: UploadRequest | null }
 model ReviseOut { document: DocumentOut  upload: UploadTicket | null }
-model TemplateOut { id: uuid  template_type: str  name: str  description: str | null  is_system_default: bool  content_schema: json  created_by_name: str | null  created_at: datetime }
-model TemplateIn { template_type: str  name: str  description?: str | null  content_schema: json }
-model TemplateUpdateIn { name?: str  description?: str | null  content_schema?: json }
+model TemplateOut { id: uuid  template_type: str  name: str  description: str | null  is_system_default: bool  folder_id: uuid | null  content_schema: json  created_by_name: str | null  created_at: datetime  updated_at: datetime }
+model TemplateIn { template_type: str  name: str  description?: str | null  folder_id?: uuid | null  content_schema: json }
+model TemplateUpdateIn { name?: str  description?: str | null  folder_id?: uuid | null  content_schema?: json }
 model TemplateTokenOut { token: str  label: str  group: str  sample: str }
 model PreviewIn { context: RenderContext }
 model PreviewOut { rich_content: ReportContent  warnings: str[] }
@@ -552,6 +553,8 @@ DELETE /documents/templates/{template_id}    | org documents.templates:FULL  | -
 POST   /documents/templates/{template_id}/clone | org documents.templates:WRITE | - | - | 201 TemplateOut
 POST   /documents/templates/{template_id}/preview | org documents.templates:READ | - | PreviewIn | 200 PreviewOut
 GET    /documents/template-tokens            | org documents.templates:READ  | - | - | 200 TemplateTokenOut[]
+# Locked 'Templates' root folder (system_kind TEMPLATES, hidden from the explorer root); created on first call. Subfolders use /documents/folders.
+POST   /documents/template-folders/root      | org documents.templates:READ  | - | - | 200 FolderOut
 
 # ------------------------------------------------------------------ dev-only local storage (STORAGE_PROVIDER=local; 404 otherwise)
 PUT    /storage/local/{token:str}            | public | - | - | 204   # raw request body = file bytes (same as Supabase signed upload)

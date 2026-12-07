@@ -15,7 +15,7 @@ from app.core.errors import NotFoundError, SystemRecordError, ValidationFailedEr
 from app.core.money import to_str
 from app.modules.accounts import interface as accounts
 from app.modules.documents import renderer
-from app.modules.documents.core import now
+from app.modules.documents.core import folder_path, now
 from app.modules.documents.folders_rules import validate_folder_name
 from app.modules.documents.models import DocTemplate
 from app.modules.documents.schemas import (
@@ -27,6 +27,7 @@ from app.modules.documents.schemas import (
     TemplateTokenOut,
     TemplateUpdateIn,
 )
+from app.modules.documents.seeding import TEMPLATES_KIND
 from app.modules.identity import interface as identity
 from app.modules.operations import interface as operations
 from app.modules.organization import interface as organization
@@ -37,9 +38,21 @@ TYPES = frozenset({"REPORT_DOC", "MONTHLY_FOLDER_RULE"})
 async def template_outs(db: AsyncSession, items: list[DocTemplate]) -> list[TemplateOut]:
     names = {k: v.full_name for k, v in (await identity.user_briefs(db, [t.created_by for t in items])).items()}
     return [TemplateOut(id=t.id, template_type=t.template_type, name=t.name, description=t.description,
-                        is_system_default=t.is_system_default, content_schema=t.content_schema,
+                        is_system_default=t.is_system_default, folder_id=t.folder_id, content_schema=t.content_schema,
                         created_by_name=names.get(t.created_by) if t.created_by and not t.is_system_default else None,
-                        created_at=t.created_at) for t in items]  # fmt: skip
+                        created_at=t.created_at, updated_at=t.updated_at) for t in items]  # fmt: skip
+
+
+async def _template_folder(db: AsyncSession, ctx: TenantContext, folder_id: uuid.UUID | None) -> uuid.UUID | None:
+    """A template folder must be the TEMPLATES root or one of its descendants."""
+    if folder_id is None:
+        return None
+    for f in await folder_path(db, ctx, folder_id):
+        if f.parent_folder_id is None:
+            if f.system_kind != TEMPLATES_KIND:
+                raise ValidationFailedError("Templates can only be filed under the Templates folder")
+            return folder_id
+    raise ValidationFailedError("Invalid folder")
 
 
 def validate_schema(template_type: str, schema: Any) -> dict[str, Any]:
@@ -92,7 +105,7 @@ async def get_template_out(db: AsyncSession, ctx: TenantContext, tid: uuid.UUID)
 async def create_template(db: AsyncSession, ctx: TenantContext, body: TemplateIn) -> TemplateOut:
     schema = validate_schema(body.template_type, body.content_schema)
     t = DocTemplate(org_id=ctx.org_id, template_type=body.template_type, name=body.name, description=body.description,
-                    is_system_default=False, content_schema=schema, created_by=ctx.user_id, created_at=now(),
+                    folder_id=await _template_folder(db, ctx, body.folder_id), is_system_default=False, content_schema=schema, created_by=ctx.user_id, created_at=now(),
                     updated_at=now())  # fmt: skip
     db.add(t)
     await db.flush()
@@ -102,10 +115,12 @@ async def create_template(db: AsyncSession, ctx: TenantContext, body: TemplateIn
 
 async def update_template(db: AsyncSession, ctx: TenantContext, tid: uuid.UUID, body: TemplateUpdateIn) -> TemplateOut:
     t = await get_template(db, ctx, tid)
-    if t.is_system_default:
+    fields = body.model_fields_set
+    if t.is_system_default and fields - {"folder_id"}:
         raise SystemRecordError("System templates cannot be edited; clone it instead")
     before = t.to_dict()
-    fields = body.model_fields_set
+    if "folder_id" in fields:
+        t.folder_id = await _template_folder(db, ctx, body.folder_id)
     if "name" in fields and body.name:
         t.name = body.name
     if "description" in fields:
@@ -132,7 +147,7 @@ async def delete_template(db: AsyncSession, ctx: TenantContext, tid: uuid.UUID) 
 async def clone_template(db: AsyncSession, ctx: TenantContext, tid: uuid.UUID) -> TemplateOut:
     src = await get_template(db, ctx, tid)
     t = DocTemplate(org_id=ctx.org_id, template_type=src.template_type, name=f"Copy of {src.name}"[:200],
-                    description=src.description, is_system_default=False, content_schema=src.content_schema,
+                    description=src.description, folder_id=src.folder_id, is_system_default=False, content_schema=src.content_schema,
                     created_by=ctx.user_id, created_at=now(), updated_at=now())  # fmt: skip
     db.add(t)
     await db.flush()

@@ -1,17 +1,19 @@
 "use client";
 
-import { Camera, FilePlus2, FileText, FileUp, LayoutTemplate, Paperclip } from "lucide-react";
+import { Camera, FilePlus2, FileText, FileUp, LayoutTemplate, Paperclip, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
 import { toast } from "sonner";
-import { Button, Dialog, DialogContent, IconTile, Skeleton } from "@/components/ui";
+import { Button, Dialog, DialogContent, IconTile, Input, Skeleton } from "@/components/ui";
 import { describeError } from "@/core/api/error-messages";
 import { useCan } from "@/core/permissions/Can";
 import { validateFile } from "@/core/upload";
 import { cn } from "@/lib/utils";
-import { useUploadDocument } from "../../api/documents";
+import { useCreateDocument, useUploadDocument } from "../../api/documents";
 import { REPORT_DOC, useTemplates } from "../../api/templates";
 import { ALLOWED_MIME, titleFromFile } from "../../lib/transfer";
+import { runDetailBlocks } from "../../lib/run-details";
+import { useDocsPath } from "../../paths";
 
 export interface DocumentLinks {
   linked_period_run_id?: string | null;
@@ -39,6 +41,9 @@ export function AddDocumentDialog({ open, onOpenChange, folderId, links, reportH
   const [drag, setDrag] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [q, setQ] = useState("");
+  const create = useCreateDocument();
+  const d = useDocsPath();
 
   const onFiles = async (files: FileList | File[] | null) => {
     if (!files || !folderId) return;
@@ -65,7 +70,25 @@ export function AddDocumentDialog({ open, onOpenChange, folderId, links, reportH
     setDrag(false);
     if (canUpload) void onFiles(e.dataTransfer.files);
   };
-  const go = (templateId: string | null) => { onOpenChange(false); router.push(reportHref(templateId)); };
+  /** Create the report right here (filed in the record's folder, filled from its run/step) and open the editor. */
+  const go = async (templateId: string | null, withRun = false) => {
+    if (!folderId) { onOpenChange(false); router.push(reportHref(templateId)); return; }
+    const tpl = templates.data?.find((t) => t.id === templateId);
+    const context = { period_run_id: links.linked_period_run_id ?? null, step_id: links.linked_step_id ?? null, stock_item_id: links.linked_stock_item_id ?? null, voucher_id: links.linked_voucher_id ?? null };
+    try {
+      const doc = await create.mutateAsync({
+        folder_id: folderId, title: [tpl?.name ?? "Report", subtitle].filter(Boolean).join(" · ").slice(0, 255),
+        source_type: tpl ? "INTERNAL_TEMPLATE" : "BLANK_ADHOC", template_id: tpl?.id ?? null,
+        context: tpl || withRun ? context : null,
+        rich_content: tpl ? null : { blocks: withRun ? runDetailBlocks(Boolean(links.linked_step_id)) : [] }, ...links,
+      });
+      onOpenChange(false);
+      router.push(d(`/editor/${doc.id}`));
+    } catch (e) {
+      toast.error(describeError(e));
+    }
+  };
+  const shown = (templates.data ?? []).filter((t) => `${t.name} ${t.description ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setChoosing(false); onOpenChange(o); }}>
@@ -99,13 +122,25 @@ export function AddDocumentDialog({ open, onOpenChange, folderId, links, reportH
                 <span>From a template or a blank document</span>
               </button>
             ) : (
-              <div className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1">
-                <button type="button" onClick={() => go(null)} className="flex items-center gap-3 rounded-xl border-2 border-dashed border-line-strong px-3 py-2.5 text-left hover:bg-subtle">
-                  <FilePlus2 className="size-4 text-fg" aria-hidden />
-                  <span className="flex flex-col"><span className="text-[13px] font-semibold text-fg">Blank document</span><span className="text-[11.5px] text-fg-muted">Company header, then write freely</span></span>
-                </button>
-                {!templates.data ? <Skeleton className="h-24" /> : templates.data.map((t) => (
-                  <button key={t.id} type="button" onClick={() => go(t.id)} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-left hover:border-line-strong">
+              <div className="flex max-h-80 flex-col gap-2 overflow-y-auto pr-1" aria-busy={create.isPending}>
+                {(templates.data?.length ?? 0) > 5 ? <Input autoFocus aria-label="Search templates" prefix={<Search className="size-4" />} placeholder="Search templates" value={q} onChange={(e) => setQ(e.target.value)} /> : null}
+                <div className="flex flex-col gap-2 rounded-xl border-2 border-dashed border-line-strong p-2.5">
+                  <span className="flex items-center gap-2 px-0.5"><FilePlus2 className="size-4 text-fg" aria-hidden /><span className="text-[13px] font-semibold text-fg">Empty report</span></span>
+                  <div className={cn("grid gap-2", links.linked_period_run_id && "sm:grid-cols-2")}>
+                    <button type="button" disabled={create.isPending} onClick={() => void go(null)} className="flex flex-col rounded-lg border border-line bg-surface px-2.5 py-2 text-left hover:border-line-strong hover:bg-subtle disabled:opacity-60">
+                      <span className="text-[12.5px] font-semibold text-fg">Without data</span>
+                      <span className="text-[11px] text-fg-muted">Only the border, company details and date</span>
+                    </button>
+                    {links.linked_period_run_id ? (
+                      <button type="button" disabled={create.isPending} onClick={() => void go(null, true)} className="flex flex-col rounded-lg border border-primary/40 bg-primary-tint px-2.5 py-2 text-left hover:border-primary disabled:opacity-60">
+                        <span className="text-[12.5px] font-semibold text-primary-text">With item & process data</span>
+                        <span className="text-[11px] text-fg-muted">{links.linked_step_id ? "Compact run, item and step details" : "Compact run and item details"}</span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                {!templates.data ? <Skeleton className="h-24" /> : shown.map((t) => (
+                  <button key={t.id} type="button" disabled={create.isPending} onClick={() => void go(t.id)} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-left hover:border-line-strong disabled:opacity-60">
                     <LayoutTemplate className="size-4 text-sky-text" aria-hidden />
                     <span className="flex min-w-0 flex-col"><span className="truncate text-[13px] font-semibold text-fg">{t.name}</span><span className="truncate text-[11.5px] text-fg-muted">{t.description ?? (t.is_system_default ? "Default template" : "Template")}</span></span>
                   </button>

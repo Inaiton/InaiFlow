@@ -46,14 +46,14 @@ export function useCreateTemplate() {
   });
 }
 
-export function useUpdateTemplate(id: string) {
+export function useUpdateTemplate(id: string, opts: { silent?: boolean } = {}) {
   const { api } = useOrg();
   const inv = useDocInvalidate();
   return useMutation({
     mutationFn: (body: Schemas["TemplateUpdateIn"]) =>
       unwrap(api.PATCH("/api/v1/documents/templates/{template_id}", { params: { path: { template_id: id } }, body })),
-    onSuccess: () => inv(),
-    meta: { successMessage: "Template saved" },
+    onSuccess: () => inv("templates"),
+    meta: opts.silent ? { silentError: true } : { successMessage: "Template saved" },
   });
 }
 
@@ -82,5 +82,27 @@ export function usePreviewTemplate(id: string) {
   return useMutation({
     mutationFn: (context: Schemas["RenderContext"]) =>
       unwrap(api.POST("/api/v1/documents/templates/{template_id}/preview", { params: { ...H, path: { template_id: id } }, body: { context } })),
+  });
+}
+
+/** The locked "Templates" root folder (created on first call); subfolders use the normal folder endpoints. */
+export function useTemplatesRoot() {
+  const { api } = useOrg();
+  const key = useDocKey();
+  return useQuery({
+    queryKey: key("folders", "templates-root"),
+    queryFn: () => unwrap(api.POST("/api/v1/documents/template-folders/root", { params: H })),
+    staleTime: Infinity,
+  });
+}
+
+export function useMoveTemplate() {
+  const { api } = useOrg();
+  const inv = useDocInvalidate();
+  return useMutation({
+    mutationFn: ({ id, folderId }: { id: string; folderId: string | null }) =>
+      unwrap(api.PATCH("/api/v1/documents/templates/{template_id}", { params: { path: { template_id: id } }, body: { folder_id: folderId } })),
+    onSuccess: () => inv("templates"),
+    meta: { successMessage: "Template moved" },
   });
 }

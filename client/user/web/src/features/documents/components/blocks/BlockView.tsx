@@ -1,23 +1,29 @@
 "use client";
 
 import { Check, Square } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { checkItems, imageData, kvRows, level, qcRows, signatureRoles, tableColumns, tableRows, text, type ReportBlock } from "../../lib/blocks";
+import { checkItems, imageData, kvPaired, kvRows, level, qcRows, signatureRoles, text, type ReportBlock } from "../../lib/blocks";
 import { ImageFromDoc } from "./ImageFromDoc";
+import { TableView } from "./TableView";
+import { A4Viewport } from "./A4Viewport";
+import { PagedDocument, type Signer } from "./PageFrame";
 
-/** Read-only rendering of report blocks as React elements (never raw HTML). Looks like an A4 page. */
-export function BlockView({ blocks, className, stamps }: { blocks: ReportBlock[]; className?: string; stamps?: Record<string, string | null> }) {
+/** Read-only rendering of report blocks as React elements (never raw HTML), on a framed A4 sheet. */
+export function BlockView({ blocks, className, stamps, date, signers }: { blocks: ReportBlock[]; className?: string; stamps?: Record<string, string | null>; date?: string | null; signers?: Signer[] }) {
   return (
-    <article className={cn("mx-auto flex w-full max-w-[794px] flex-col gap-3 rounded-lg border border-line bg-white px-8 py-8 text-[13px] text-fg shadow-xs", className)}>
-      {blocks.length === 0 ? <p className="text-fg-muted">This page is empty.</p> : blocks.map((b) => <div key={b.id}>{renderBlock(b, stamps)}</div>)}
-    </article>
+    <A4Viewport className="rounded-lg bg-canvas">
+      <PagedDocument date={date} bodyClassName={className} signers={signers}
+        items={blocks.length === 0 ? [{ key: "empty", node: <p className="m-0 text-fg-muted">This page is empty.</p> }]
+          : blocks.map((b) => ({ key: b.id, breakAfter: b.type === "page_break", node: b.type === "page_break" ? null : renderBlock(b, stamps) }))} />
+    </A4Viewport>
   );
 }
 
 const cell = "border border-line px-2 py-1.5 text-left align-top";
 
-export function renderBlock(b: ReportBlock, stamps?: Record<string, string | null>): ReactNode {
+/** `onChange` (designer only) makes inline tweaks possible, e.g. dragging table column borders. */
+export function renderBlock(b: ReportBlock, stamps?: Record<string, string | null>, onChange?: (data: unknown) => void): ReactNode {
   switch (b.type) {
     case "heading": {
       const l = level(b);
@@ -27,18 +33,24 @@ export function renderBlock(b: ReportBlock, stamps?: Record<string, string | nul
     case "paragraph":
       return <p className="m-0 whitespace-pre-wrap text-fg-2">{text(b)}</p>;
     case "kv":
+      if (kvPaired(b)) {
+        const rows = kvRows(b);
+        const pairs = Array.from({ length: Math.ceil(rows.length / 2) }, (_, i) => rows.slice(i * 2, i * 2 + 2));
+        return (
+          <table className="w-full table-fixed border-collapse text-[12px]"><tbody>
+            {pairs.map((p, i) => (
+              <tr key={i}>{[0, 1].map((k) => <Fragment key={k}><th className={cn(cell, "w-[17%] bg-canvas py-1 font-medium")}>{p[k]?.label}</th><td className={cn(cell, "py-1")}>{p[k]?.value}</td></Fragment>)}</tr>
+            ))}
+          </tbody></table>
+        );
+      }
       return (
         <table className="w-full border-collapse"><tbody>
           {kvRows(b).map((r, i) => <tr key={i}><th className={cn(cell, "w-1/3 bg-canvas font-medium")}>{r.label}</th><td className={cell}>{r.value}</td></tr>)}
         </tbody></table>
       );
     case "table":
-      return (
-        <table className="w-full border-collapse">
-          <thead><tr>{tableColumns(b).map((c, i) => <th key={i} className={cn(cell, "bg-canvas font-semibold")}>{c}</th>)}</tr></thead>
-          <tbody>{tableRows(b).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={cell}>{c}</td>)}</tr>)}</tbody>
-        </table>
-      );
+      return <TableView b={b} onChange={onChange} />;
     case "qc_table": {
       const rows = qcRows(b);
       if (rows.length === 0) return <p className="m-0 whitespace-pre-wrap text-fg-2">{text(b) || "QC readings appear here once the step is recorded."}</p>;

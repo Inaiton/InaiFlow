@@ -3391,6 +3391,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/template-folders/root": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** POST /documents/template-folders/root */
+        post: operations["post_documents_template_folders_root"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/storage/local/{token}": {
         parameters: {
             query?: never;
@@ -4246,6 +4263,7 @@ export interface components {
             current_fy: components["schemas"]["FyOut"];
             /** Format: date */
             books_beginning_from: string;
+            letterhead: string[];
             impersonation: components["schemas"]["ImpersonationInfo"] | null;
         };
         OrgOut: {
@@ -6377,20 +6395,25 @@ export interface components {
             name: string;
             description: string | null;
             is_system_default: boolean;
+            folder_id: string | null;
             content_schema: unknown;
             created_by_name: string | null;
             /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         TemplateIn: {
             template_type: string;
             name: string;
             description?: string | null;
+            folder_id?: string | null;
             content_schema: unknown;
         };
         TemplateUpdateIn: {
             name?: string;
             description?: string | null;
+            folder_id?: string | null;
             content_schema?: unknown;
         };
         TemplateTokenOut: {
@@ -15437,6 +15460,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TemplateTokenOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_documents_template_folders_root: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Organization-ID": string;
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderOut"];
                 };
             };
             /** @description Error */

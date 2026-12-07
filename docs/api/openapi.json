@@ -15920,6 +15920,64 @@
         ]
       }
     },
+    "/api/v1/documents/template-folders/root": {
+      "post": {
+        "operationId": "post_documents_template_folders_root",
+        "summary": "POST /documents/template-folders/root",
+        "tags": [
+          "documents"
+        ],
+        "x-auth": "org",
+        "parameters": [
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-permission": "documents.templates:READ",
+        "security": [
+          {
+            "userBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/storage/local/{token}": {
       "put": {
         "operationId": "put_storage_local_by_token",
@@ -19401,6 +19459,12 @@
             "type": "string",
             "format": "date"
           },
+          "letterhead": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "impersonation": {
             "anyOf": [
               {
@@ -19430,6 +19494,7 @@
           "enabled_modules",
           "current_fy",
           "books_beginning_from",
+          "letterhead",
           "impersonation"
         ]
       },
@@ -29810,6 +29875,17 @@
           "is_system_default": {
             "type": "boolean"
           },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content_schema": {},
           "created_by_name": {
             "anyOf": [
@@ -29824,6 +29900,10 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false,
@@ -29833,9 +29913,11 @@
           "name",
           "description",
           "is_system_default",
+          "folder_id",
           "content_schema",
           "created_by_name",
-          "created_at"
+          "created_at",
+          "updated_at"
         ]
       },
       "TemplateIn": {
@@ -29851,6 +29933,17 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
@@ -29876,6 +29969,17 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"

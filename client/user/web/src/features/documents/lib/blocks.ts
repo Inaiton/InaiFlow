@@ -35,8 +35,35 @@ export const level = (b: ReportBlock): 1 | 2 | 3 => {
   return l === 1 || l === 3 ? l : 2;
 };
 export const kvRows = (b: ReportBlock): KvRow[] => arr(rec(b.data).rows).map((r) => ({ label: str(rec(r).label), value: str(rec(r).value) }));
+/** Details shown two label/value pairs per row (compact). */
+export const kvPaired = (b: ReportBlock) => rec(b.data).columns === 2;
 export const tableColumns = (b: ReportBlock): string[] => arr(rec(b.data).columns).map(str);
 export const tableRows = (b: ReportBlock): string[][] => arr(rec(b.data).rows).map((r) => arr(r).map(str));
+/** Optional group heading per column ("" = none); adjacent equal names merge into one heading cell. */
+export const tableGroups = (b: ReportBlock): string[] => {
+  const g = arr(rec(b.data).groups).map(str);
+  return tableColumns(b).map((_, i) => g[i] ?? "");
+};
+/** Column widths in % (sum 100); equal widths when unset or malformed. */
+export function tableWidths(b: ReportBlock): number[] {
+  const n = tableColumns(b).length;
+  const w = arr(rec(b.data).widths).map(Number);
+  if (!n) return [];
+  if (w.length !== n || w.some((x) => !(x > 0))) return Array.from({ length: n }, () => 100 / n);
+  const sum = w.reduce((a, x) => a + x, 0);
+  return w.map((x) => (x / sum) * 100);
+}
+/** Header runs: consecutive columns sharing a non-empty group become one {label, start, span}; others span 1 with label "". */
+export function groupRuns(groups: string[]): { label: string; start: number; span: number }[] {
+  const out: { label: string; start: number; span: number }[] = [];
+  groups.forEach((g, i) => {
+    const last = out[out.length - 1];
+    const label = g.trim();
+    if (label && last && last.label === label && last.start + last.span === i) last.span += 1;
+    else out.push({ label, start: i, span: 1 });
+  });
+  return out;
+}
 export const checkItems = (b: ReportBlock): CheckItem[] => arr(rec(b.data).items).map((i) => ({ label: str(rec(i).label), checked: rec(i).checked === true }));
 export const signatureRoles = (b: ReportBlock): string[] => arr(rec(b.data).roles).map(str);
 export const imageData = (b: ReportBlock) => ({ documentId: str(rec(b.data).document_id) || null, caption: str(rec(b.data).caption) });
@@ -88,6 +115,9 @@ export type BlockAction =
   | { type: "add"; block: ReportBlock; afterId?: string | null }
   | { type: "remove"; id: string }
   | { type: "move"; id: string; dir: -1 | 1 }
+  /** Drag & drop: put a new block (insert) or an existing one (moveTo) before position `index` (0…length). */
+  | { type: "insert"; block: ReportBlock; index: number }
+  | { type: "moveTo"; id: string; index: number }
   | { type: "update"; id: string; data: unknown };
 
 export function blocksReducer(state: ReportBlock[], a: BlockAction): ReportBlock[] {
@@ -110,10 +140,26 @@ export function blocksReducer(state: ReportBlock[], a: BlockAction): ReportBlock
       [next[i], next[j]] = [next[j]!, next[i]!];
       return next;
     }
+    case "insert": {
+      const i = Math.max(0, Math.min(a.index, state.length));
+      return [...state.slice(0, i), a.block, ...state.slice(i)];
+    }
+    case "moveTo": {
+      const from = state.findIndex((b) => b.id === a.id);
+      if (from < 0) return state;
+      const to = Math.max(0, Math.min(a.index > from ? a.index - 1 : a.index, state.length - 1)); // index counted before removal
+      if (to === from) return state;
+      const next = state.filter((b) => b.id !== a.id);
+      next.splice(to, 0, state[from]!);
+      return next;
+    }
     case "update":
       return state.map((b) => (b.id === a.id ? { ...b, data: a.data } : b));
   }
 }
+
+/** Copy of a block with a fresh id (duplicate / presets). */
+export const cloneBlock = (b: ReportBlock): ReportBlock => ({ ...b, id: newBlockId(), data: structuredClone(b.data ?? {}) });
 
 /** Distinct `{{tokens}}` used anywhere in the blocks (for template builder hints). */
 export function tokensIn(blocks: ReportBlock[]): string[] {

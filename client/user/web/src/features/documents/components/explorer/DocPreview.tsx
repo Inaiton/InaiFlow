@@ -7,6 +7,7 @@ import { useDownloadUrl, type DocumentOut } from "../../api/documents";
 import { normalizeBlocks } from "../../lib/blocks";
 import { fileKind } from "../../lib/transfer";
 import { useDocsPath } from "../../paths";
+import { docSigners } from "../blocks/PageFrame";
 import { BlockView } from "../blocks/BlockView";
 
 /**
@@ -21,7 +22,7 @@ export function DocPreview({ doc }: { doc: DocumentOut }) {
   if (!isFile) {
     return (
       <div className="flex flex-col gap-3">
-        <BlockView blocks={normalizeBlocks(doc.rich_content)} className="px-5 py-5 text-[12px]" />
+        <BlockView blocks={normalizeBlocks(doc.rich_content)} date={doc.created_at} signers={docSigners(doc)} className="text-[12px]" />
         <Button asChild className="self-start"><Link href={d(`/editor/${doc.id}`)}><FileText /> Open report</Link></Button>
       </div>
     );

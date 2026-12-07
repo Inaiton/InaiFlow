@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { blocksReducer, emptyBlock, kvRows, normalizeBlocks, qcRows, tokensIn, type ReportBlock } from "./blocks";
+import { blocksReducer, emptyBlock, groupRuns, kvRows, normalizeBlocks, qcRows, tableGroups, tableWidths, tokensIn, type ReportBlock } from "./blocks";
 
 const b = (id: string, type = "paragraph", data: unknown = { text: id }): ReportBlock => ({ id, type, data });
+
+describe("table headings and widths", () => {
+  const t = (data: unknown) => b("t", "table", data);
+  it("merges adjacent columns with the same group", () => {
+    expect(groupRuns(["", "Observations", "Observations", "Observations", ""])).toEqual([
+      { label: "", start: 0, span: 1 }, { label: "Observations", start: 1, span: 3 }, { label: "", start: 4, span: 1 },
+    ]);
+    expect(groupRuns(["A", "B", "A"]).map((r) => r.span)).toEqual([1, 1, 1]); // not adjacent → separate
+  });
+  it("pads groups and normalises widths", () => {
+    expect(tableGroups(t({ columns: ["a", "b"], groups: ["x"] }))).toEqual(["x", ""]);
+    expect(tableWidths(t({ columns: ["a", "b"] }))).toEqual([50, 50]);
+    expect(tableWidths(t({ columns: ["a", "b"], widths: [1, 3] }))).toEqual([25, 75]);
+    expect(tableWidths(t({ columns: ["a", "b"], widths: [1] }))).toEqual([50, 50]);
+  });
+});
 
 describe("blocksReducer", () => {
   const s = [b("a"), b("b"), b("c")];
@@ -14,6 +30,14 @@ describe("blocksReducer", () => {
     expect(blocksReducer(s, { type: "move", id: "c", dir: -1 }).map((x) => x.id)).toEqual(["a", "c", "b"]);
     expect(blocksReducer(s, { type: "move", id: "a", dir: -1 })).toBe(s);
     expect(blocksReducer(s, { type: "move", id: "c", dir: 1 })).toBe(s);
+  });
+  it("inserts and moves by drop position", () => {
+    expect(blocksReducer(s, { type: "insert", block: b("x"), index: 0 }).map((x) => x.id)).toEqual(["x", "a", "b", "c"]);
+    expect(blocksReducer(s, { type: "insert", block: b("x"), index: 9 }).map((x) => x.id)).toEqual(["a", "b", "c", "x"]);
+    expect(blocksReducer(s, { type: "moveTo", id: "a", index: 3 }).map((x) => x.id)).toEqual(["b", "c", "a"]);
+    expect(blocksReducer(s, { type: "moveTo", id: "c", index: 0 }).map((x) => x.id)).toEqual(["c", "a", "b"]);
+    expect(blocksReducer(s, { type: "moveTo", id: "a", index: 2 }).map((x) => x.id)).toEqual(["b", "a", "c"]);
+    expect(blocksReducer(s, { type: "moveTo", id: "b", index: 2 })).toBe(s);
   });
   it("updates data immutably", () => {
     const next = blocksReducer(s, { type: "update", id: "b", data: { text: "new" } });

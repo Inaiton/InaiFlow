@@ -15,6 +15,7 @@ import { blocksReducer, normalizeBlocks, qcRows, type ReportBlock } from "../../
 import { qcRowsFromStep } from "../../lib/qc-prefill";
 import { useDocsPath } from "../../paths";
 import { BlockEditor } from "../blocks/BlockEditor";
+import { docSigners } from "../blocks/PageFrame";
 import { BlockView } from "../blocks/BlockView";
 import { ReportSteps } from "./ReportSteps";
 
@@ -95,7 +96,7 @@ function Editor({ doc, run }: { doc: DocumentOut; run: Run | undefined }) {
           <BlockEditor blocks={blocks} dispatch={dispatch} readOnly={readOnly} />
         </div>
         <Card title={<span className="flex items-center gap-1.5"><Eye className="size-4" /> Live preview</span>} description="Updates as you type · A4" className="self-start xl:sticky xl:top-4">
-          <BlockView blocks={blocks} className="px-5 py-5 text-[12px]" />
+          <BlockView blocks={blocks} date={doc.created_at} signers={docSigners(doc)} className="text-[12px]" />
         </Card>
       </div>
     </div>

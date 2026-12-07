@@ -107,6 +107,11 @@ async def template_tokens(ctx: TplRead) -> list[TemplateTokenOut]:
     return templates.list_tokens()
 
 
+@router.post("/documents/template-folders/root", response_model=FolderOut)
+async def templates_root(ctx: TplRead, db: TenantDB) -> FolderOut:
+    return await folders.templates_root(db, ctx)
+
+
 @router.get("/documents/templates", response_model=list[TemplateOut])
 async def list_templates(ctx: TplRead, db: TenantDB, template_type: str | None = None) -> list[TemplateOut]:
     return await templates.list_templates(db, ctx, template_type)

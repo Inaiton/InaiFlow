@@ -64,7 +64,7 @@ function QcEntryBody({ onClose, runId, step, node, number, mode }: { onClose: ()
   const total = edit ? recordedQty(step) : waitingQty(step);
   const [counts, setCounts] = useState<StepCounts>(() => edit
     ? { input: total, accepted: step.accepted_qty ?? "0", rejected: step.rejected_qty ?? "0", rework: step.rework_qty ?? "0" }
-    : { input: total, accepted: total, rejected: "0", rework: "" });
+    : cmp(total, "0") > 0 ? { input: total, accepted: total, rejected: "0", rework: "" } : { input: "", accepted: "", rejected: "0", rework: "" });
   const typed = useMemo(() => Object.fromEntries(Object.entries(step.qc_measurements ?? {}).filter(([, r]) => r.value && !r.auto_filled).map(([k, r]) => [k, r.value as string])), [step]);
   const [values, setValues] = useState<Record<string, string>>(typed);
   const filled = quickQcAutofill(fields, values);
@@ -124,9 +124,12 @@ function QcEntryBody({ onClose, runId, step, node, number, mode }: { onClose: ()
     >
       <form className="flex flex-col gap-5" noValidate onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }}>
         {edit ? <Hint tone="warning" title="Later steps update automatically">Counts must still add up to {formatQty(total)}. Units no longer passed on are taken back from later steps, and stock in Accounts is adjusted.</Hint> : null}
-        <Section n={1} icon={CheckCheck} title="Counts" hint="Totals only — how many passed, failed or go back for rework">
+        {!edit && cmp(counts.input || "0", total) > 0 ? (
+          <Hint tone="sky" title={`${formatQty(sub(counts.input, total))} units will be pulled from earlier steps`}>Only {formatQty(total)} are waiting here. The rest come from the nearest earlier steps with units waiting and are marked as passed through the steps in between.</Hint>
+        ) : null}
+        <Section n={1} icon={CheckCheck} title="Counts" hint={edit ? "Totals only — how many passed, failed or go back for rework" : "Enter any number of units — the rest stay waiting for a later entry"}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Field label={edit ? "Recorded" : "Units"} hint={edit ? "Fixed" : undefined}>
+            <Field label={edit ? "Recorded" : "Units"} hint={edit ? "Fixed" : `${formatQty(total)} waiting here`}>
               <DecimalInput kind="qty" decimals={4} value={counts.input} disabled={edit} onValueChange={setCount("input")} />
             </Field>
             <Field label="Accepted" error={err.accepted}><DecimalInput kind="qty" decimals={4} value={counts.accepted} onValueChange={setCount("accepted")} /></Field>

@@ -2510,6 +2510,16 @@
     "response": "TemplateTokenOut[]"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/documents/template-folders/root",
+    "auth": "org",
+    "permission": "documents.templates:READ",
+    "admin_roles": null,
+    "status": 200,
+    "request": null,
+    "response": "FolderOut"
+  },
+  {
     "method": "PUT",
     "path": "/api/v1/storage/local/{token}",
     "auth": "public",

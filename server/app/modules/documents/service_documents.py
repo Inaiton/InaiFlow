@@ -241,6 +241,8 @@ async def create_document(db: AsyncSession, ctx: TenantContext, body: DocCreateI
             raise ValidationFailedError("Only report templates can create documents")
         content, _warnings = await render_with_context(db, ctx, t.content_schema, body.context)
         template_id = t.id
+    elif body.context and body.rich_content:  # ad-hoc content with {{tokens}} (e.g. "empty report + run details")
+        content, _warnings = await render_with_context(db, ctx, content, body.context)
     elif body.source_type == "INTERNAL_TEMPLATE":
         raise ValidationFailedError("template_id is required for INTERNAL_TEMPLATE documents")
     step_id = body.linked_step_id or (body.context.step_id if body.context else None)
@@ -312,6 +314,16 @@ async def download_url(db: AsyncSession, ctx: TenantContext, doc_id: uuid.UUID) 
     return SignedUrlOut(url=url.url, expires_at=url.expires_at)
 
 
+async def _logo(org: organization.OrgBrief) -> bytes | None:
+    """Company logo for the report letterhead; a missing/unreadable file just means no logo."""
+    if not org.logo_storage_key:
+        return None
+    try:
+        return await get_storage().get_bytes(org.logo_storage_key)
+    except Exception:  # noqa: BLE001 - never fail an export over the logo
+        return None
+
+
 async def export(db: AsyncSession, ctx: TenantContext, doc_id: uuid.UUID, fmt: str) -> tuple[bytes, str, str]:
     d = await _visible_doc(db, ctx, doc_id)
     fmt = (fmt or "").lower()
@@ -322,15 +334,16 @@ async def export(db: AsyncSession, ctx: TenantContext, doc_id: uuid.UUID, fmt: s
     org = await organization.get_org_brief(db, ctx.org_id)
     names = await _names(db, [d.prepared_by, d.reviewed_by, d.approved_by])
     blocks = list((d.rich_content or {}).get("blocks") or [])
+    # prepared / reviewed / approved go in the signature footer on every page
     stamp = [{"label": "Document no.", "value": d.iso_doc_number or "-"}, {"label": "Revision", "value": str(d.revision_no)},
-             {"label": "Status", "value": d.approval_status},
-             {"label": "Prepared by", "value": names.get(d.prepared_by, "")},
-             {"label": "Reviewed by", "value": names.get(d.reviewed_by, "") if d.reviewed_by else "-"},
-             {"label": "Approved by", "value": (f"{names.get(d.approved_by, '')} on {d.approved_at:%Y-%m-%d}"
-                                                if d.approved_by and d.approved_at else "-")}]  # fmt: skip
+             {"label": "Status", "value": d.approval_status}]  # fmt: skip
+    signers = [(names.get(d.prepared_by, ""), f"{d.created_at:%d-%m-%Y}"),
+               (names.get(d.reviewed_by, "") if d.reviewed_by else "", ""),
+               (names.get(d.approved_by, "") if d.approved_by else "", f"{d.approved_at:%d-%m-%Y}" if d.approved_at else "")]  # fmt: skip
     blocks += [{"type": "divider", "data": {}}, {"type": "kv", "data": {"rows": stamp}}]
     report = Report(title=d.title, blocks=blocks, watermark="OBSOLETE" if d.approval_status == "OBSOLETE" else None,
-                    letterhead=Letterhead(name=org.legal_name, lines=org.address_lines[:2]) if org else None,
+                    letterhead=Letterhead(name=org.legal_name, lines=list(org.letterhead), logo=await _logo(org)) if org else None,
+                    framed=True, date=f"Date: {d.created_at:%d-%m-%Y}", signers=signers,
                     footer=f"{d.iso_doc_number or d.title} · Rev {d.revision_no}")  # fmt: skip
     exporter = get_exporter()
     await write_audit(db, ctx, "DOCUMENTS", "EXPORT", "document", d.id, after={"format": fmt})

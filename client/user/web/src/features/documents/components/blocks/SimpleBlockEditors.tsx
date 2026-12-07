@@ -3,7 +3,7 @@
 import { Plus, X } from "lucide-react";
 import { Button, Input, NativeSelect, Textarea } from "@/components/ui";
 import { DocumentPicker } from "../shared/DocumentPicker";
-import { checkItems, imageData, kvRows, level, signatureRoles, text, type ReportBlock } from "../../lib/blocks";
+import { checkItems, imageData, kvPaired, kvRows, level, signatureRoles, text, type ReportBlock } from "../../lib/blocks";
 
 export type EditorProps = { block: ReportBlock; onChange: (data: unknown) => void };
 
@@ -27,9 +27,13 @@ export function ParagraphEditor({ block, onChange }: EditorProps) {
 
 export function KvEditor({ block, onChange }: EditorProps) {
   const rows = kvRows(block);
-  const save = (r: typeof rows) => onChange({ rows: r });
+  const paired = kvPaired(block);
+  const save = (r: typeof rows, two = paired) => onChange({ rows: r, ...(two ? { columns: 2 } : {}) });
   return (
     <div className="flex flex-col gap-1.5">
+      <label className="flex items-center gap-2 text-[12.5px] text-fg-2">
+        <input type="checkbox" className="size-4" checked={paired} onChange={(e) => save(rows, e.target.checked)} /> Compact — two pairs per row
+      </label>
       {rows.map((r, i) => (
         <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] gap-1.5">
           <Input aria-label="Label" value={r.label} placeholder="Label" onChange={(e) => save(setAt(rows, i, { ...r, label: e.target.value }))} />

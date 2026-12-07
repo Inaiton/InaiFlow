@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 /* eslint-disable no-restricted-globals */
 const PREFIX = "inaiflow:pref:";
 
-export type PrefKey = "lastOrgSlug";
+export type PrefKey = "lastOrgSlug" | "docsPaneWidth" | "docsView";
 
 export function readPref(key: PrefKey): string | null {
   if (typeof window === "undefined") return null;
